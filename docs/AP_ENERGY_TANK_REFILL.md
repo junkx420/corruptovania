@@ -1,9 +1,11 @@
-# T27: Energy Tank refill in PrimeHack (PAL RM3P01)
+# Energy Tank refill in PrimeHack (T27 and T48)
+
+## T27 PAL measurements (RM3P01)
 
 On PAL Rev 0, current energy is a big-endian IEEE 754 binary32 (`>f`) at `CPlayerState + 0x0C`.
 The stock AP client increased slot 20 from `0/0` to `1/1` while current energy stayed at `94.0`.
 One four-byte write brought energy to `199.0` and displayed a full tank, matching the normal PAL pickup.
-Subsequent damage remained until the player used the ship. NTSC-U RM3E01 energy addresses and behavior are unconfirmed.
+Subsequent damage remained until the player used the ship. T27 covered PAL Rev 0.
 
 ## Setup
 
@@ -105,29 +107,79 @@ venv\Scripts\python.exe -I apworld\tools\live\energy_probe.py watch
 venv\Scripts\python.exe -I apworld\tools\live\energy_probe.py refill --seed-id c1521cb9a420640bb05425493946793d --before 0 0 --after 1 1 --energy 94
 ```
 
-## Recommendation for client integration
+## T48 client integration
 
-Keep the absolute inventory targets and reload restoration from E11. Track a separate, one-shot refill entitlement
-for each newly accepted AP Energy Tank receipt. For a conservative first implementation, establish the initial
-`ReceivedItems` history as the baseline for the verified seed/team/slot and arm refills for validated appends from
-that same live connection. Use the position in the accepted history as the receipt identity. An identical
-`NetworkItem` tuple can occur twice with console sends, and a full sync can replay existing positions.
+### Confirming deliveries
 
-Only arm the health write when reconciliation actually increases slot 20 capacity and amount for an eligible
-receipt. Require matching read-back of the new inventory, the verified seed, a settled live player state, and
-positive finite health at or below the new maximum. If several eligible tanks land together, use the confirmed
-new amount for one refill. Consume the entitlement once, including if energy is already full, and let subsequent
-damage stand.
-Recheck the player-state chain at the point of the write. Inventory restoration alone performs the ordinary E11
-write and carries no refill entitlement, even when the pointers stay the same across a savestate load.
+Archipelago 0.6.8 sends an index-zero snapshot on connection or `Sync` when the server has items. It otherwise uses
+the position after the items already sent. CommonClient replaces its list at index zero, appends only at the current
+length, and requests `Sync` for other indices. The MP3 client compares the resulting list with its known history
+after CommonClient handles the packet. [CommonClient 0.6.8](https://github.com/ArchipelagoMW/Archipelago/blob/0.6.8/CommonClient.py)
 
-Treat reconnect and resync snapshots as history unless the client can match their prefix against a known receipt
-history for that seed/team/slot. Decide how to handle delivery while offline or while the game is unavailable in the
-integration task. A stable receipt identity allows deduplication across reconnects within a process. Exactly-once
-behavior across a client restart would require durable receipt bookkeeping and a policy for interruption between
-the RAM write and recording its completion. A pending refill spanning a reload also needs an explicit cancel or
-revalidation rule because the process cannot detect every savestate transition from pointers alone.
+- The history is keyed by seed name, team and slot and kept for the life of the client process. A receipt is identified
+  by its position. Identical `NetworkItem` entries at separate positions can each count, including consecutive console sends.
+- The first accepted history of each connection is its baseline. A reconnect snapshot must match the known prefix and
+  absorbs any missed deliveries into that baseline. If the server has no items and omits its initial snapshot, the first
+  later index-zero history is the baseline. A fresh process starts with no receipt history. T43 covers durable tracking,
+  offline deliveries, and interruption around a health write.
+- A resync on an established connection can confirm an appended suffix if every known position still matches. Replays
+  add no positions. A shortened or conflicting snapshot drops any pending refill and retains the known positions. A
+  matching full history re-establishes the baseline. CommonClient's list remains the source for E11 inventory targets.
+- Starting inventory (`location = -2`), history absorbed as a baseline, and inventory restoration give no refill entitlement.
 
-Live coverage is limited to a first tank, ordinary energy, one regular ship save/load and one older savestate,
-all on PAL Rev 0 in PrimeHack. Multi-tank deliveries, death or Hypermode during delivery, and the proposed receipt
-tracking across reconnects and restarts remain unconfirmed.
+### From grant to refill
+
+- The client considers eligible receipts while the connected seed matches and the inventory comparison has settled.
+  At the next comparison the slot 20 write must extend the target beyond the tanks already owed, and raise both the
+  amount and capacity. This also covers a new delivery received while earlier tanks need to be restored.
+- The next poll must read back the exact amount and capacity written. Before writing current energy, the client
+  checks the disc revision, rereads the seed ID, resolves CPlayer, CGameState, CPlayerState and the world, checks
+  `PowerBeam.capacity`, and checks slot 20 again. Energy must be positive and finite and below the new maximum for
+  a write. The refill uses `99 + 100 × confirmed slot 20 amount`. A batch of tanks confirmed in one grant yields one
+  refill. The attempt is consumed even when energy is already full or the checks fail.
+- Loading that changes the player or game-state pointers, changing worlds, the menu, invalid inventory, a wrong seed,
+  losing Dolphin or the AP connection, and a failed tank read-back discard pending entitlement. An inventory retry
+  uses the normal E11 backoff rules. Without a new receipt, a savestate reload cannot re-arm the refill. A savestate
+  loaded during the single-poll grant/read-back window can go undetected if it preserves the pointers and expected
+  tank values. Death and Hypermode transitions in that window have no dedicated detector.
+
+### T48 PAL live test
+
+On 2026-11-28, PrimeHack 1.0.9 and Archipelago 0.6.8 ran with a fresh PAL `RM3P01` Rev 0 profile and a fresh local
+AP server. The patched ISO used the reduced Valhalla seed `02053695854357871005`, slot 1 `T42Samus`, seed ID
+`feff34a59dd5bb86bdf6fc47ddde50db`, with regional patches disabled. The server delivered one tank through `/send`.
+
+| Local time | Event | Slot 20 amount/capacity | Current energy |
+|---|---|---|---|
+| 20:47:00 | Injured before delivery, after making the savestate | `0/0` | `94.0` |
+| 20:47:02 | Client granted the tank and logged one refill | `1/1` | `199.0` |
+| 20:47:51 | Player took damage again | `1/1` | `194.0` |
+| 20:48:24 | Reloaded the pre-delivery savestate and the client restored the tank | `1/1` | `94.0` |
+
+`CPlayerState` remained `0x80995B20` and `CGameState` remained `0x80A48860` across the reload. The client log showed
+two inventory writes and one energy write, with no second receipt. Fake-memory tests exercise duplicate packets,
+resync, reconnect, several tanks in one grant, failed read-back and pre-write checks.
+
+### T48 NTSC-U live test
+
+The second run used PrimeHack 1.0.9, Archipelago 0.6.8 and `RM3E01` Rev 0 with MP3Update and Disable Deflicker
+enabled. The fresh PrimeHack profile used the same seed and slot as PAL. The server loaded the history containing
+the PAL test delivery. The first NTSC-U client ran with the energy write disabled until the probe and the ship save
+confirmed the field and maximum. `CPlayerState` resolved to `0x809934C0`, so current energy was `0x809934CC`
+(`PS + 0x0C`, big-endian float) and slot 20 was `0x80993604` (`PS + 0x144`).
+
+| Local time | Event | Slot 20 amount/capacity | Current energy |
+|---|---|---|---|
+| 20:50:08 | Client restored the first tank from server history | `0/0 → 1/1` | `99.0 → 99.0` |
+| 20:50:59 | New AP delivery with the client refill disabled | `1/1 → 2/2` | `94.0 → 94.0` |
+| 20:51:00 | Explicit one-time probe write, confirmed by read-back and the HUD | `2/2` | `94.0 → 299.0` |
+| 20:51:15 | Damage after the probe write | `2/2` | `294.0` |
+| 20:51:33 | Normal ship save and in-game heal | `2/2` | `294.0 → 299.0` |
+| 20:53:13 | After client restart with NTSC-U enabled, a new AP delivery refilled once | `2/2 → 3/3` | `294.0 → 399.0` |
+| 20:53:31 | Reloaded the injured two-tank savestate and restored the third tank | `2/2 → 3/3` | `294.0 → 294.0` |
+
+The ship independently confirmed the same `299.0` maximum at two tanks. The HUD showed two full tanks, one empty
+tank and 94 on the bar after the reload. The automatic client write is enabled
+for the verified Rev 0 DOL builds `RM3P01` and `RM3E01`. The live T48 runs used PAL without Deflicker and NTSC-U
+with MP3Update and Disable Deflicker. The alternate patch settings were covered by the T42 boot tests. Live refill
+coverage for those settings, several tanks in one delivery, and death or Hypermode during delivery remains open.

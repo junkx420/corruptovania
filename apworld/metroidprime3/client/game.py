@@ -36,11 +36,19 @@ class GameState:
     item_percentage: int | None = None  # amount of slot 21
     power_beam_capacity: int = 0
     game_state_pointer: int | None = None  # Changes on loading, PS stays (T10).
+    cplayer: int | None = None
 
     @property
     def inventory_valid(self) -> bool:
         """Inventory filled (after intro/loading). Before that everything is 0/0 (AP_MEMORY_MAP.md, section 6)."""
         return self.power_beam_capacity > 0
+
+    @property
+    def refill_player(self) -> tuple[int, int, int, int] | None:
+        if (self.ingame and self.inventory_valid and self.world_id and self.cplayer is not None
+                and self.game_state_pointer is not None and self.player_state is not None):
+            return self.cplayer, self.game_state_pointer, self.player_state, self.world_id
+        return None
 
 
 NOT_INGAME_NO_PLAYER = "no CPlayer (menu or loading)"
@@ -72,4 +80,4 @@ def read_game_state(memory: MemoryAccess) -> GameState:
         # amount/capacity per slot; ItemPercentage counts every collected pickup (+1)
         item_percentage = memory.read_u32(slot_address(player_state, SLOT_ITEM_PERCENTAGE))
         power_capacity = memory.read_u32(slot_address(player_state, SLOT_POWER_BEAM) + 4)
-    return GameState(True, "", world_id, player_state, item_percentage, power_capacity, game_state)
+    return GameState(True, "", world_id, player_state, item_percentage, power_capacity, game_state, cplayer)
