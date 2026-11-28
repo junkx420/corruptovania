@@ -369,6 +369,71 @@ Release repo: [junkx420/Prime3AP](https://github.com/junkx420/Prime3AP) (E20). P
 contains no helper programs; the patch tool downloads them on first use (T28, `AP_PATCH_TOOL.md` section 3.1,
 section 6 step 4).
 
+### Local PrimeHack boot smoke test (T42)
+
+Use the Windows PrimeHack 1.0.9 build, the development Archipelago environment from section 1, and the local
+patch helpers. From the Corruptovania checkout, run the command once per disc and patch setting. Keep the run
+root outside both checkouts and the PrimeHack installation. [AP patch tool setup](AP_PATCH_TOOL.md)
+
+```powershell
+& '<Archipelago>\.venv\Scripts\python.exe' -B apworld\tools\boot_smoke.py `
+  --archipelago '<Archipelago>' --primehack '<PrimeHack>\Dolphin.exe' `
+  --patch '<test seed>.apmp3' --iso '<original RM3P01 or RM3E01 ISO>' `
+  --run-root '<local smoke output>' --regional-patches on
+```
+
+Repeat with `--regional-patches off` for each disc. With the option on, PAL applies Deflicker and NTSC-U
+applies MP3Update plus Deflicker. `--patch` also accepts patch data JSON for the
+standard Docking Bay 5 start. `--tools` can point to an existing tools folder. The default uses the local cache
+or checkout. Each run retains its verified patched ISO, temporary user profile, synthetic DTM and logs in its
+own directory. Allow space for the ISO and the patcher's temporary extraction.
+
+The installed emulator loaded a patched ISO with `-e`, opened the render window in batch mode with `-b`, and
+created its Wii data under `-u`. `-m` played the generated Wii Remote movie from power-on. The movie selects the
+middle empty slot, chooses a built-in Mii, selects the new slot, then chooses Play Game and Normal. Two PAL
+trials from empty profiles with the same movie reached the Docking Bay 5 intro. The profile marks PrimeHack's
+first-run advisory as seen and turns off its gameplay modifications so the recorded Wii Remote pointer controls
+the menu. CPU Clock Override is off and the speed limit is 150%. The input stays inside the launched emulator.
+[PrimeHack 1.0.9 CLI parser](https://github.com/shiiion/dolphin/blob/1.0.9/Source/Core/UICommon/CommandLineParse.cpp)
+
+A targeted Windows message dismissed the first-run advisory. Queued keyboard and mouse messages left in-game
+control unreliable. Emulator hotkeys control host actions such as playback and pause. The Wii menus require
+remote input. A loopback DSU probe received no subscription while the sandbox also prevented a local UDP round trip.
+With PrimeHack's mouse controls enabled, DTM reached Mii Select with a stationary pointer. The first movie
+with a working pointer created the slot, then selected Options when it confirmed before moving to Play Game.
+
+The script checks the emulator process, game ID, live seed ID, starting world, and the readable 1,024-byte flag
+block using the existing client routines. `PowerBeam.capacity` reached 1 while the Ship Log was still on screen
+in the PAL calibration. The final check requires a matching CPlayer vtable, positive Power Beam capacity and
+a registered Power Beam shot. It reads the CPlayer area index as a big-endian word at `CPlayer + 0x04`. Both
+regional MLVLs map index 2 to Docking Bay 5 (`0xD8CF355D3E9E3741`). On both Rev 0 discs the live player,
+location 11 pickup and its relay all had index 2 at that offset. The DTM keeps the Nunchuk stick neutral, so
+the shot confirms control at the spawn point. Live checks have separate deadlines of 120 seconds each by
+default. The result names the failing step and its diagnosis in `smoke.log`. `PROCESS_EXITED` includes the
+Windows exit code, `WRONG_SEED_ID` reports the expected and observed IDs, and `TIMEOUT` means the deadline
+elapsed while the emulator was still running. The launch requires exclusive access to PrimeHack or Dolphin.
+Cleanup terminates the PID launched for that run.
+
+The local matrix on 2026-11-28 used fresh profiles and Rev 0 discs with seed `02053695854357871005`, slot 1.
+The seed kept Morph Ball and Space Jump Boots and placed the slot's own Morph Ball Bombs at location 7 and
+Charge Beam at location 61. Every build read back the same seed ID, `feff34a59dd5bb86bdf6fc47ddde50db`.
+
+| Disc | Regional options | Local result |
+|---|---|---|
+| PAL `RM3P01` | Deflicker on | OK |
+| PAL `RM3P01` | Deflicker off | OK |
+| NTSC-U `RM3E01` | MP3Update and Deflicker on | OK |
+| NTSC-U `RM3E01` | MP3Update and Deflicker off | OK |
+
+All four cases matched the live seed, read the Valhalla flag block, and reached Docking Bay 5 with
+`PowerBeam.capacity = 1` and a registered shot. The live capacities for Charge Beam and Morph Ball Bombs
+were zero, and Morph Ball and Space Jump Boots were present. Pickup placement was exercised by building the
+ISOs with those items in the slot's patch. The run ended in the starting room before collecting them.
+
+For a failure check, a PAL run with the standard T21 seed and `--step-timeout 8` passed the boot and RAM seed
+checks. It then returned exit code 1 with `FAIL [new game] TIMEOUT` after 8.0 seconds. `smoke.log` recorded that
+the game was still waiting to leave FrontEnd and load the starting world. Cleanup stopped the test PID.
+
 ### Assets
 
 | Asset | Content |
@@ -435,6 +500,7 @@ Assets of a **draft** are not public: the download URL in `tools.py` only works 
    --outputpath <folder>`, outside the repo), host with `ArchipelagoServer.exe`, Open Patch, PrimeHack (Clock Override
    off), connect. Check: seed check OK, location 11 (Docking Bay 5) reaches the server, `/send <slot> Grapple Lasso`
    in the server console arrives in the game.
+   Run the four local T42 cases for boot coverage when both discs are available. Keep that matrix outside CI.
 4. Publish only after the user's OK: `gh release edit vX.Y.Z --repo junkx420/Prime3AP --draft=false --prerelease
    --target <Prime3AP main sha>` (creates the tag).
 5. Public download check: copy of the installed Archipelago (without `custom_worlds`, `host.yaml`, `Players`, `logs`,
