@@ -516,6 +516,26 @@ location 11 at the server, Grapple Lasso from the server console written to the 
 `metroidprime3_tools/tools-cdd5a5b72789` (hash checked), ISO built in 38 s, SHA-256 identical to the smoke test ISO
 of the same seed (`415175c9…`).
 
+**Checked (T47, v0.4.1):** assets built from `cf1043877`
+([CI](https://github.com/junkx420/corruptovania/actions/runs/46184299965)). A second build gave a byte-identical
+`SHA256SUMS.txt`, and the six GitHub asset digests matched the local files. `metroidprime3.apworld` is `fbad7b6b…`; the
+tools ZIP stays `ec8bf248…`, so `TOOLS_RELEASE_TAG` remains v0.4.0 (the same ZIP is also attached to v0.4.1 for offline
+installs). The example YAML is unchanged and keeps world version 0.4.0 as its minimum.
+
+- **Boot matrix (E29):** 4/4 on 2026-11-28 with the built `.apworld` in a source Archipelago 0.6.8, the unpacked release
+  tools ZIP and a new solo seed `18366937876440880461` (Space Jump Boots and Morph Ball kept), seed ID
+  `60909869b368255f3dbacafe9b828e54` in all four builds.
+- **Packaged client (PAL, Deflicker on):** the packed `.apworld` in a copy of the installed Archipelago 0.6.8, MP3 +
+  ChecksFinder seed `40227869527316636254`, PrimeHack 1.0.9. Seed check OK, location 11 reached the server, a `/send`
+  Energy Tank was written (`0/0 -> 1/1`) and refilled `94 -> 199`. A later restore of slot 20 from `0/0` left energy at
+  94 without a refill. The packaged client was not run live on NTSC-U.
+- **Published** as pre-release [v0.4.1](https://github.com/junkx420/Prime3AP/releases/tag/v0.4.1) (tag on Prime3AP
+  `28b4035`).
+- **Public download:** clean copy of the installed Archipelago, public `.apworld` and example YAML checked against the
+  public `SHA256SUMS.txt`, new MP3 + ChecksFinder seed `58032860144179821041`, empty tools cache: Open Patch
+  `--nogui` downloaded the pinned v0.4.0 tools ZIP, applied MP3Update and Deflicker to NTSC-U, read back seed ID
+  `920847cddfe06a0b3dab677fa7b0e42f` and started the client after 42 s.
+
 ### Licences of the shipped programs
 
 All licences allow redistribution. The ZIP carries every licence text and `THIRD-PARTY-NOTICES.txt` (versions, sources).

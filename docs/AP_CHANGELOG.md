@@ -1,3 +1,26 @@
+# Prime3AP v0.4.1
+
+Client update for Wii PAL (RM3P01) and NTSC-U (RM3E01) Rev 0. Generation, seed data, the `.apmp3` format and the
+pinned v0.4.0 tools ZIP are unchanged (E27). [Full release notes](https://github.com/junkx420/Prime3AP/blob/main/release-notes/v0.4.1.md)
+
+## Changes since v0.4.0
+
+- A new Energy Tank delivered during a connected, in-game client session refills energy once on PAL and NTSC-U
+  (E25, T48). Starting items, restored tanks and connection history grant no refill.
+
+## Verification
+
+- Four-case local boot test (E29, T42): PAL with Deflicker on and off, NTSC-U with MP3Update and Deflicker on and off.
+- Packaged client in Archipelago 0.6.8 on PAL with Deflicker: one location check and one Energy Tank delivery.
+- Gateway Green Lock and Gandrayda traps confirmed on PAL (T21). The live flag block selector (T14) remains
+  documentation only; the client still combines all copies (E26).
+
+## Known limitations
+
+Refill history across client restarts (T43), validation of the flag block selector (T44), the SkyTown Elysia bomb
+sequence crash B9 (T45), the story conditions for the Proving Grounds Lift (T46) and further live refill coverage
+(T49) are open. The other v0.4.0 limitations apply, except that received Energy Tanks can now refill.
+
 # Prime3AP v0.4.0
 
 Windows beta for Wii PAL (RM3P01) and NTSC-U (RM3E01) Rev 0 on Dolphin or PrimeHack. Requires Archipelago 0.6.8
