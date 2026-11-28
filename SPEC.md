@@ -1,6 +1,6 @@
 # SPEC – Metroid Prime 3 Archipelago (draft)
 
-As of 2026-11-28 · Status: **E1–E28 decided**
+As of 2026-11-28 · Status: **E1–E29 decided**
 
 ## 1. Goal
 
@@ -100,3 +100,4 @@ Building blocks:
 | E26 | Active location flag block (T14 follow-up to E8) | Keep the current signature scan and OR merge while T44 validates the GameState world table as an active-block selector. T14 identified the active Valhalla copy on PAL and observed no false OR result in the sampled states. Revisit selection after testing distinct saves, pointer relocation and live NTSC-U. Compare the rooted block against the pickup state and raw OR output before server deduplication | decided 2026-11-27 |
 | E27 | v0.4.1 scope | Ship the one-time Energy Tank refill from T48 as a client fix on builds verified live. Keep generation, patch format and the pinned v0.4.0 tools dependency compatible. T47 builds the APWorld, records regional coverage, and smoke-tests the packaged client with Archipelago 0.6.8. E18 remains in effect for the traps confirmed by T21. T43–T46 and the F10 feature ideas remain follow-ups. Publish only after explicit user approval | decided 2026-11-28 |
 | E28 | Local boot smoke test (T42) | First verify that PrimeHack can start a patched ISO and begin a new game with repeatable automated input in a disposable emulator profile. A reliable script may cover the boot portion of the release checklist. Run it locally with user-provided discs, outside CI, with exclusive use of PrimeHack. The packaged-client checks in T47 still cover Archipelago behavior | decided 2026-11-28 |
+| E29 | v0.4.1 boot verification (T42 result) | Use the four local T42 cases as T47's boot checklist on the release candidate: PAL with Deflicker on and off, and NTSC-U with MP3Update and Deflicker on and off. The DTM uses a disposable profile with PrimeHack gameplay modifications disabled and ends after the first registered shot at Docking Bay 5. T47 separately tests the packaged AP client in Archipelago 0.6.8, including a check and an Energy Tank delivery | decided 2026-11-28 |

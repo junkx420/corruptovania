@@ -52,10 +52,10 @@ As of 2026-11-28 · v0.4.0 beta published (T39). v0.4.1 scope decided (E27).
 | T44 | Validate the GameState flag-block selector (E26) on PrimeHack PAL and NTSC-U across distinct saves, cold boots and pointer relocation. Compare raw OR and rooted flags against known pickup state in multiple worlds and record evidence for any client change. | open (live checks after T48) | – | – |
 | T45 | Reproduce the SkyTown Elysia B9 crash from a seed-matched save before Bomb Part 1 without Seeker Missile. Capture the return transition and recovery. Compare with the normal three-part sequence with Seeker Missile. | open (needs a matching Elysia test save) | – | – |
 | T46 | Determine which story conditions enable the Federation trooper and Proving Grounds Lift before Gandrayda. Trace them in the room data and verify the ordinary approach without Noclip when a suitable save is available. | open | – | – |
-| T47 | Prepare v0.4.1 (E27) after T48. Bump world_version, build and verify release assets, document refill and regional coverage, and smoke-test the packaged client with Archipelago 0.6.8 and PrimeHack. Use T42 for boot coverage if it is ready. Obtain user approval before publishing. | open (after T48) | – | – |
-| T48 | Implement the one-time Energy Tank refill (E25, previously assigned T42). Verify the field and pickup behavior on NTSC-U RM3E01 before enabling it there. Test PAL and any verified NTSC-U build, including duplicate delivery, reload, reconnect and subsequent damage. | open (live checks after T21) | – | – |
+| T47 | Prepare v0.4.1 (E27, E29) after T48. Bump world_version, build and verify release assets, and document refill and regional coverage. Run the four-case T42 boot matrix locally and separately smoke-test AP checks and Energy Tank delivery with the packaged client in Archipelago 0.6.8. Obtain user approval before publishing. | open (after T48) | – | – |
+| T48 | Implement the one-time Energy Tank refill (E25, previously assigned T42). Verify the field and pickup behavior on NTSC-U RM3E01 before enabling it there. Test PAL and any verified NTSC-U build, including duplicate delivery, reload, reconnect and subsequent damage. | open (next PrimeHack live task) | – | – |
 
-T27, T14 and T21 are complete. Run one PrimeHack task at a time. T42 takes the next free PrimeHack slot and can run unattended. If T48 is already using PrimeHack, finish that session first. T47 follows T48. Schedule T44–T46 separately when their test setups are ready.
+T27, T14, T21 and T42 are complete. Run one PrimeHack task at a time. T48 is next, followed by T47. Schedule T44–T46 separately when their test setups are ready.
 
 ## Questions for Fable (substitute without access: Opus 5.5, effort xhigh)
 
