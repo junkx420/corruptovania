@@ -7,7 +7,8 @@ Per poll (``ItemGiver.step``):
    that the giver only writes after ``settle_polls`` valid polls in a row (inventory just filled from the save).
 2. Read the inventory (70 slots) in one go, compute the targets (``inventory.compute_targets``), write plan
    (``inventory.plan_writes``).
-3. **Read-back:** what was written in the previous poll is checked now (= shortly after, one poll interval). If the
+3. **Read-back:** what was written in the previous poll is checked now (= shortly after, one poll interval). An exact
+   Energy Tank read-back can refill energy once if both amount and capacity increased (E31). If the
    game changed the value **and** the slot is below target again, that counts as a failure: warning in the log, the slot
    is blocked for 5, 10, 20, 40 s, and after ``max_failures`` failures it is not written at all until the next
    load/menu (error in the log). So there is never a write loop.
@@ -53,8 +54,6 @@ class ItemGiver:
         self._valid_polls = 0
         self._pending: dict[int, SlotWrite] = {}
         self._refill_player: tuple[int, int, int, int] | None = None
-        self._new_tanks = 0
-        self._pending_refill: SlotWrite | None = None
         self._failures: dict[int, int] = {}
         self._blocked_until: dict[int, float] = {}
         self.given_up: set[int] = set()
@@ -65,19 +64,14 @@ class ItemGiver:
         self._session = None
         self._valid_polls = 0
         self._pending.clear()
-        self._refill_player = None
         self.cancel_refill()
         self._failures.clear()
         self._blocked_until.clear()
         self.given_up.clear()
 
     def cancel_refill(self) -> None:
-        self._new_tanks = 0
-        self._pending_refill = None
-
-    def queue_refill(self, tanks: int) -> None:
-        if self._refill_player is not None:
-            self._new_tanks += tanks
+        """Invalidate the last tank write for refills while retaining inventory read-back."""
+        self._refill_player = None
 
     def blocked(self) -> dict[int, float]:
         """Blocked slots -> remaining seconds (for /inventory)."""
@@ -100,20 +94,19 @@ class ItemGiver:
         if self._valid_polls < self.settle_polls:
             return []
 
-        if state.refill_player != self._refill_player:
-            self.cancel_refill()
-            self._refill_player = state.refill_player
         inventory = read_inventory(self.memory, state.player_state)
         targets = compute_targets(items, used_cells(inventory))
         plan = {write.slot: write for write in plan_writes(targets, inventory)}
         self.last_targets, self.last_inventory = targets, inventory
         now = self.clock()
+        tank_write = self._pending.get(ENERGY_TANK)
         self._verify(plan, inventory, now)
-        pending, self._pending_refill = self._pending_refill, None
-        if pending is not None and inventory[ENERGY_TANK] == pending.new:
-            self._refill_energy(state.player_state, pending, seed_matches)
+        refill_player = state.refill_player
+        if (tank_write is not None and refill_player is not None and refill_player == self._refill_player
+                and inventory[ENERGY_TANK] == tank_write.new and self._qualifies_for_refill(tank_write)):
+            self._refill_energy(state.player_state, tank_write, seed_matches)
+        self._refill_player = refill_player
 
-        new_tanks, self._new_tanks = self._new_tanks, 0
         done: list[SlotWrite] = []
         for slot in sorted(plan):
             if slot in self.given_up or self._blocked_until.get(slot, 0.0) > now:
@@ -121,20 +114,16 @@ class ItemGiver:
             write = plan[slot]
             write_slot(self.memory, state.player_state, slot, write.new)
             self._pending[slot] = write
-            if slot == ENERGY_TANK and new_tanks and self._qualifies_for_refill(write, items, new_tanks):
-                self._pending_refill = write
             done.append(write)
         if done:
             self.writes_total += len(done)
             self.log.info("Written to the game: " + ", ".join(w.describe() for w in done))
         return done
 
-    def _qualifies_for_refill(self, write: SlotWrite, items: Sequence[str], new_tanks: int) -> bool:
+    def _qualifies_for_refill(self, write: SlotWrite) -> bool:
         old_amount, old_capacity = write.old
         amount, capacity = write.new
-        previous_target = items.count("Energy Tank") - new_tanks
-        return (0 <= old_amount <= old_capacity < capacity <= slot_limit(ENERGY_TANK)
-                and old_amount < amount <= capacity and capacity > previous_target)
+        return old_amount < amount <= capacity <= slot_limit(ENERGY_TANK) and old_capacity < capacity
 
     def _refill_energy(self, player_state: int, write: SlotWrite, seed_matches: Callable[[], bool]) -> None:
         offset = self.memory.version.energy_offset

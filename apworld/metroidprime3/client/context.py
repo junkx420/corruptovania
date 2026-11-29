@@ -14,7 +14,7 @@ from typing import Any
 
 import Utils
 from CommonClient import ClientCommandProcessor, CommonContext, get_base_parser, gui_enabled, logger, server_loop
-from NetUtils import ClientStatus, NetworkItem
+from NetUtils import ClientStatus
 
 from ..items import BASE_ID, GAME_NAME, item_name_to_id
 from ..location_flags import LOCATION_FLAGS
@@ -130,8 +130,6 @@ class MP3Context(CommonContext):
         self.slot_data: dict[str, Any] = {}
         self._announced = 0  # this many entries of items_received have been announced
         self._announced_identity: tuple | None = None
-        self._receipt_histories: dict[tuple[str, int, int], list[NetworkItem]] = {}
-        self._received_history_on_connection = False
         self._unknown_items: set[int] = set()
         self.dolphin_status = "Dolphin connection not started yet."
         self.game_state: GameState | None = None
@@ -151,7 +149,6 @@ class MP3Context(CommonContext):
     def on_package(self, cmd: str, args: dict[str, Any]) -> None:
         if cmd == "Connected":
             self.giver.cancel_refill()
-            self._received_history_on_connection = False
             self.slot_data = args.get("slot_data") or {}
             version = self.slot_data.get("slot_data_version")
             if version != SUPPORTED_SLOT_DATA_VERSION:
@@ -178,7 +175,6 @@ class MP3Context(CommonContext):
             # matches this seed/slot (T18). The check runs in the next ingame poll.
             self.watcher_event.set()
         elif cmd == "ReceivedItems":
-            self.observe_received_history(args["index"], len(args["items"]))
             self.announce_received_items()
         elif cmd == "LocationInfo":
             for location_id in CORE_LOCATIONS & self.locations_info.keys():
@@ -190,32 +186,6 @@ class MP3Context(CommonContext):
     def reset_server_state(self) -> None:
         super().reset_server_state()
         self.giver.cancel_refill()
-        self._received_history_on_connection = False
-
-    def observe_received_history(self, index: int, count: int) -> None:
-        """CommonClient has already appended, replaced, or ignored the packet by the time this runs."""
-        identity = self.connected_identity
-        if (not self.server_connected or not identity or not identity[0]
-                or identity != (self.server_seed_name, self.team, self.slot)):
-            return
-        items = self.items_received
-        if index < 0 or index + count != len(items):
-            return  # CommonClient ignored a mismatched index and requested a Sync.
-        if not self._received_history_on_connection and index != 0:
-            return
-        history = self._receipt_histories.setdefault(identity, [])
-        if items[:len(history)] != history:
-            # A shortened or divergent snapshot cannot erase known receipt positions.
-            self.giver.cancel_refill()
-            self._received_history_on_connection = False
-            return
-        new_items = items[len(history):]
-        history.extend(new_items)
-        if self._received_history_on_connection and self.seed_check.result.ok:
-            tanks = sum(item.item == item_name_to_id["Energy Tank"] and item.location != START_INVENTORY_LOCATION
-                        for item in new_items)
-            self.giver.queue_refill(tanks)
-        self._received_history_on_connection = True
 
     def _check_slot_data_items(self) -> None:
         """Item IDs and names from ``slot_data`` must match this APWorld (otherwise a different version)."""

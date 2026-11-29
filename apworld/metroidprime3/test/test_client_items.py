@@ -24,7 +24,7 @@ from ..client.seed_check import SeedStatus
 from ..items import RECORDS, item_name_to_id, pool_names, starting_names
 from ..patcher.seed_id import make_seed_id
 from .fake_memory import PLAYER_STATE, START_INVENTORY, FakeMemory
-from .test_client import NORION, TEST_SEED, FakeClock, location_checks, make_context
+from .test_client import NORION, TEST_SEED, VALHALLA, FakeClock, location_checks, make_context
 
 REPO = Path(__file__).resolve().parents[3]  # follows the junction Archipelago/worlds/metroidprime3 -> repo
 HEADER_JSON = REPO / "randovania" / "games" / "prime3" / "logic_database" / "header.json"
@@ -371,76 +371,128 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         await self.receive(initial + [tank, tank], index=0)
         await self.poll(3)
         self.assertEqual(self.energy(), 284)
-        await self.receive(initial + [tank, tank, tank], index=0)  # resync with a confirmed new position
+        await self.receive(initial + [tank, tank, tank], index=0)
         await self.poll(3)
         self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (3, 3))
         self.assertEqual(self.refill_values(), [299, 399])
 
-    async def test_baseline_starting_tank_and_older_same_pointer_savestate(self) -> None:
+    async def test_first_delivery_without_initial_packet(self) -> None:
+        self.set_energy(94)
+        await self.poll(3)
+        await self.receive([network_item("Energy Tank")], index=0)
+        await self.poll(2)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.refill_values(), [199])
+
+    async def test_first_history_and_older_same_pointer_savestate(self) -> None:
         old_inventory = self.memory.save()
         initial = [network_item("Energy Tank", inv.START_INVENTORY_LOCATION), network_item("Energy Tank")]
         await self.receive(initial, index=0)
         self.set_energy(94)
         await self.poll(3)
         self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 2))
-        self.assertEqual(self.refill_values(), [])
-        await self.receive([network_item("Energy Tank", inv.START_INVENTORY_LOCATION)])
-        await self.poll(3)
-        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (3, 3))
-        self.assertEqual(self.refill_values(), [])
-        await self.receive([network_item("Energy Tank")])
-        await self.poll(3)
-        self.assertEqual(self.refill_values(), [499])
+        self.assertEqual(self.refill_values(), [299])
         self.memory.poke(slot_address(PLAYER_STATE, 0), old_inventory)
         self.set_energy(94)
-        await self.receive(self.ctx.items_received, index=0)
+        await self.poll(2)  # no new packet and the player's pointers did not move
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 2))
+        self.assertEqual(self.energy(), 299)
+        self.set_energy(294)
+        await self.receive(initial, index=0)
         await self.poll(3)
-        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (4, 4))
-        self.assertEqual(self.energy(), 94)
-        self.assertEqual(self.refill_values(), [499])
+        self.assertEqual(self.energy(), 294)
+        self.assertEqual(self.refill_values(), [299, 299])
 
-    async def test_reconnect_drops_pending_refill_and_baselines_catchup(self) -> None:
+    async def test_reconnect_refills_for_missing_tank_from_history(self) -> None:
+        initial = await self.tank_baseline()
+        tank = network_item("Energy Tank")
+        self.ctx.reset_server_state()
+        self.ctx.fake_server = False
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (0, 0))
+        self.assertEqual(self.energy(), 94)
+        self.ctx.fake_server = True
+        await self.connect()
+        await self.receive(initial + [tank], index=0)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.energy(), 199)
+        self.set_energy(194)
+        self.ctx.reset_server_state()
+        await self.connect()
+        await self.receive(initial + [tank], index=0)
+        await self.poll(3)
+        self.assertEqual(self.energy(), 194)
+        self.assertEqual(self.refill_values(), [199])
+
+    async def test_reconnect_discards_refill_pending_for_tank_already_written(self) -> None:
         initial = await self.tank_baseline()
         tank = network_item("Energy Tank")
         await self.receive([tank])
-        await self.poll()  # slot write done, read-back pending
+        await self.poll()
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
         self.ctx.reset_server_state()
         await self.connect()
-        await self.receive(initial + [tank, tank], index=0)
+        await self.receive(initial + [tank], index=0)
         await self.poll(3)
-        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 2))
         self.assertEqual(self.energy(), 94)
-        await self.receive([tank])
-        await self.poll(3)
-        self.assertEqual(self.refill_values(), [399])
+        self.assertEqual(self.refill_values(), [])
 
-    async def test_receipt_history_is_scoped_to_team(self) -> None:
+    async def test_restart_uses_existing_history_and_inventory(self) -> None:
+        tank = network_item("Energy Tank")
+        cases = (("before grant", 0, 199, [199]), ("after grant", 1, 94, []), ("after refill", 2, 194, [199]))
+        for phase, polls_before_restart, energy, refills in cases:
+            with self.subTest(phase=phase):
+                self.ctx = make_context(self.memory, self.log_path, seed_ok=False)
+                self.memory.set_slot(inv.ENERGY_TANK, 0, 0)
+                self.set_energy(94)
+                await self.poll(3)
+                self.memory.writes.clear()
+                await self.receive([tank], index=0)
+                await self.poll(polls_before_restart)
+                self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1) if polls_before_restart else (0, 0))
+                if polls_before_restart == 2:
+                    self.assertEqual(self.energy(), 199)
+                    self.set_energy(194)
+                else:
+                    self.assertEqual(self.energy(), 94)
+                self.ctx = make_context(self.memory, self.log_path, seed_ok=False)
+                await self.connect()
+                await self.receive([tank], index=0)
+                await self.poll(3)
+                self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+                self.assertEqual(self.energy(), energy)
+                self.assertEqual(self.refill_values(), refills)
+
+    async def test_team_change_refills_missing_tank_from_first_history(self) -> None:
         initial = await self.tank_baseline()
-        await self.receive([network_item("Energy Tank", 1)])
+        tank = network_item("Energy Tank", 1)
+        await self.receive([tank])
         await self.poll(2)
         self.assertEqual(self.refill_values(), [199])
+        self.memory.set_slot(inv.ENERGY_TANK, 0, 0)
+        self.set_energy(94)
         await self.connect(team=1)
         await self.receive(initial + [network_item("Energy Tank", 2)], index=0)
-        self.set_energy(94)
         await self.poll(3)
-        self.assertEqual(self.refill_values(), [199])
-        await self.receive([network_item("Energy Tank", 3)])
-        await self.poll(2)
-        self.assertEqual(self.refill_values(), [199, 299])
+        self.assertEqual(self.refill_values(), [199, 199])
 
-    async def test_tank_beyond_capacity_limit_cannot_refill_restored_inventory(self) -> None:
+    async def test_tank_refill_uses_capped_inventory_count(self) -> None:
         await self.tank_baseline()
         tanks = [network_item("Energy Tank")] * inv.slot_limit(inv.ENERGY_TANK)
         await self.receive(tanks)
         await self.poll(2)
         self.assertEqual(self.refill_values(), [1499])
-        self.memory.set_slot(inv.ENERGY_TANK, 0, 0)  # same-pointer savestate from before any tanks
         self.set_energy(94)
         await self.receive(tanks[:1])
         await self.poll(3)
         self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (14, 14))
         self.assertEqual(self.energy(), 94)
         self.assertEqual(self.refill_values(), [1499])
+        self.memory.set_slot(inv.ENERGY_TANK, 0, 0)
+        await self.poll(2)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (14, 14))
+        self.assertEqual(self.refill_values(), [1499, 1499])
 
     async def test_ntsc_u_refill_and_reload(self) -> None:
         self.memory = FakeMemory(b"RM3E01")
@@ -463,24 +515,27 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         await self.receive(initial + [tank], index=0)
         await self.poll(3)
         self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
-        self.assertEqual(self.energy(), 94)
-        self.assertEqual(self.refill_values(), [199])
+        self.assertEqual(self.energy(), 199)
+        self.assertEqual(self.refill_values(), [199, 199])
 
-    async def test_short_and_divergent_history_never_reuse_known_positions(self) -> None:
+    async def test_inventory_increases_refill_even_when_history_changes(self) -> None:
         initial = await self.tank_baseline()
         tank = network_item("Energy Tank")
         await self.receive([tank])
+        await self.receive([tank], index=len(initial) + 2)  # ignored gap
         await self.poll()
         await self.receive(initial, index=0)
+        await self.poll(3)
+        self.assertEqual(self.refill_values(), [199])
+        self.set_energy(194)
         await self.receive(initial + [network_item("Energy Tank", 1), tank], index=0)
         await self.poll(3)
-        self.assertEqual(self.refill_values(), [])
-        await self.receive(initial + [tank, tank], index=0)  # matching prefix re-establishes the baseline
+        self.assertEqual(self.refill_values(), [199, 299])
+        self.set_energy(294)
+        await self.receive(initial + [tank], index=0)
         await self.poll(3)
-        self.assertEqual(self.refill_values(), [])
-        await self.receive([tank])
-        await self.poll(3)
-        self.assertEqual(self.refill_values(), [399])
+        self.assertEqual(self.energy(), 294)
+        self.assertEqual(self.refill_values(), [199, 299])
 
     async def test_failed_tank_readback_and_later_inventory_retry(self) -> None:
         await self.tank_baseline()
@@ -488,10 +543,48 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         await self.receive([network_item("Energy Tank")])
         await self.poll(2)
         self.assertEqual(self.ctx.giver.failures_total, 1)
+        self.assertEqual(self.energy(), 94)
+        self.assertEqual(self.refill_values(), [])
         del self.memory.revert[inv.ENERGY_TANK]
         self.memory.set_slot(inv.ENERGY_TANK, 0, 0)
         await self.poll(3, dt=6)
         self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.energy(), 199)
+        self.assertEqual(self.refill_values(), [199])
+
+    async def test_tank_readback_above_target_does_not_refill(self) -> None:
+        await self.tank_baseline()
+        self.memory.revert[inv.ENERGY_TANK] = (2, 2)
+        await self.receive([network_item("Energy Tank")])
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 2))
+        self.assertEqual(self.energy(), 94)
+        self.assertEqual(self.refill_values(), [])
+
+    async def test_capacity_only_tank_write_does_not_refill(self) -> None:
+        await self.tank_baseline()
+        self.memory.set_slot(inv.ENERGY_TANK, 1, 0)
+        await self.receive([network_item("Energy Tank")])
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.energy(), 94)
+        self.assertEqual(self.refill_values(), [])
+
+    async def test_refill_uses_confirmed_tank_amount_when_capacity_differs(self) -> None:
+        await self.tank_baseline()
+        self.memory.set_slot(inv.ENERGY_TANK, 1, 2)
+        await self.receive([network_item("Energy Tank")] * 3)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 3))
+        self.assertEqual(self.energy(), 299)
+        self.assertEqual(self.refill_values(), [299])
+
+    async def test_wrong_seed_blocks_tank_grant_and_refill(self) -> None:
+        self.set_energy(94)
+        self.memory.set_seed_id(make_seed_id("WrongSeed", 1))
+        await self.receive([network_item("Energy Tank")], index=0)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (0, 0))
         self.assertEqual(self.energy(), 94)
         self.assertEqual(self.refill_values(), [])
 
@@ -507,7 +600,7 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.energy(), 94)
         self.assertEqual(self.refill_values(), [])
 
-    async def test_load_or_invalid_player_cancels_armed_refill(self) -> None:
+    async def test_load_world_change_or_invalid_player_cancels_pending_refill(self) -> None:
         await self.tank_baseline()
         tank = network_item("Energy Tank")
         await self.receive([tank])
@@ -520,7 +613,11 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         await self.poll()
         self.memory.set_ingame(NORION)
         await self.poll(3)
-        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 2))
+        await self.receive([tank])
+        await self.poll()
+        self.memory.set_world(VALHALLA)  # the slot and player pointers did not change
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (3, 3))
         self.assertEqual(self.energy(), 94)
         self.assertEqual(self.refill_values(), [])
 

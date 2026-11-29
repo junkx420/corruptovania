@@ -191,18 +191,19 @@ the next comparison gives exactly what is missing compared with the save and not
 Reconnects and duplicate `ReceivedItems` packets are handled by CommonClient's index (`index 0` = full list, a
 mismatching index triggers `Sync`); the target only depends on the resulting list.
 
-### 4.7 One-time Energy Tank refill (T48, SPEC E25)
+<a name="47-one-time-energy-tank-refill-t48-spec-e25"></a>
 
-A new AP Energy Tank delivery can fill current energy once after the next poll confirms that the inventory write
-raised both the amount and capacity in slot 20. The maximum is `99 + 100 × confirmed tank amount`. Tanks granted
-together share a single refill. Each actual refill adds an `Energy Tank refill: …` line to the client log. Damage
-after that write persists. Starting inventory and tanks restored from a save grant inventory only.
+### 4.7 One-time Energy Tank refill (T51, SPEC E31)
 
-The client tracks receipt positions in memory per seed, team and slot. The first `ReceivedItems` history on each
-connection is the baseline, including any catch-up after reconnect or restart. An in-session sync can confirm new
-positions by extending the known prefix. A shortened or conflicting history cancels a pending refill. Offline
-deliveries, a client restart, or a failed read-back still allow normal inventory reconciliation after reconnection.
-See the [refill rules, verified builds and live measurements](AP_ENERGY_TANK_REFILL.md#t48-client-integration).
+On PAL and NTSC-U Rev 0, E11 fills current energy once when the next poll reads back the exact slot 20 write and
+confirms that both amount and capacity increased. This covers new deliveries, missing starting tanks and tanks
+restored from AP history after loading an older save or savestate, restarting or reconnecting. The refill uses
+`99 + 100 × confirmed tank amount`. Multiple tanks gained in one write share one refill.
+
+The refill checks the build, seed ID, settled player state, exact slot value and current energy before writing.
+Each refill logs `Energy Tank refill` with the before and after values. With the tank already present, repeated
+packets leave current energy alone and damage persists. If an interruption leaves the tank in memory before the
+refill completes, the next reconciliation preserves current energy. See the [T51 coverage and measurements](AP_ENERGY_TANK_REFILL.md#t51-refill-on-grant-or-restoration).
 
 ## 5. Seed check (T18 part 2)
 
@@ -439,7 +440,9 @@ connection, learning mode.
   `ReceivedItems` (sync), death/continue and an older save (nothing twice, nothing missing), inserted cell, whole pool
   in game, location still sent while giving, wrong seed/other slot/vanilla → nothing written or sent (then the correct
   ISO works), seed switch forgets confirmed checks, server offline gives nothing, read-back throttling (no write loop,
-  given up after 5 failures, retried after loading), consumption is no failure, `/inventory`.
+  given up after 5 failures, retried after loading), consumption is no failure, `/inventory`;
+- Energy Tank refill after a confirmed increase on delivery, initial history, reconnect, restart and older save or
+  savestate, with checks for repeated packets, an already present tank, damage, failed read-back and write interruption.
 
 `test_client_goal.py` (T17): the condition on the measured Phaaze course (0/0 → 1/1 → 0/1), other worlds/values, menu
 and empty inventory, two consecutive polls, slot 41 never written; whole client: `CLIENT_GOAL` exactly once and no write
@@ -457,8 +460,8 @@ Optionally against a real memory dump (T10, 24 MiB MEM1):
 
 - **Goal** (section 6): detected about one minute after the final boss dies (start of the end cutscene), not at the
   kill itself; slot 41 after loading a save made on Phaaze not measured.
-- **Energy Tank refills across restarts and interrupted writes** are tracked in T43. See section 4.7 for the
-  in-session behavior and the live coverage.
+- **Interrupted Energy Tank refill** (section 4.7) can be missed if the tank write survives and the energy write
+  did not complete. A later load that removes the tank allows E11 to restore it and refill again.
 - **Savestates:** a Dolphin savestate changes RAM without a loading phase, so the "settle 2 polls" rule does not apply
   and the learning mode may log a false "pickup" (ItemPercentage jump). Harmless (absolute targets).
 - **Death state** not readable; writes during the death animation are possible (harmless, the save overwrites them).

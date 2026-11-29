@@ -1,4 +1,4 @@
-# Energy Tank refill in PrimeHack (T27 and T48)
+# Energy Tank refill in PrimeHack
 
 ## T27 PAL measurements (RM3P01)
 
@@ -109,6 +109,8 @@ venv\Scripts\python.exe -I apworld\tools\live\energy_probe.py refill --seed-id c
 
 ## T48 client integration
 
+T48 records the receipt-based behavior released in v0.4.1 under E25. E31 supersedes it for v0.4.2. [T51 behavior and coverage](#t51-refill-on-grant-or-restoration)
+
 ### Confirming deliveries
 
 Archipelago 0.6.8 sends an index-zero snapshot on connection or `Sync` when the server has items. It otherwise uses
@@ -183,3 +185,67 @@ tank and 94 on the bar after the reload. The automatic client write is enabled
 for the verified Rev 0 DOL builds `RM3P01` and `RM3E01`. The live T48 runs used PAL without Deflicker and NTSC-U
 with MP3Update and Disable Deflicker. The alternate patch settings were covered by the T42 boot tests. Live refill
 coverage for those settings, several tanks in one delivery, and death or Hypermode during delivery remains open.
+
+## T51 refill on grant or restoration
+
+On verified PAL and NTSC-U Rev 0 builds, E11 restores missing Energy Tanks from the client's current AP targets.
+The next poll must confirm the exact slot 20 amount and capacity written, and both must have increased. The
+client rechecks the build, seed ID, active player, game state, world and exact slot value before writing current
+energy. A positive energy value below the new maximum is filled to `99 + 100 × confirmed tank amount`. A grant of
+several tanks in one write gives one refill. When the game already holds the tanks, repeated packets and later
+polls preserve damage.
+
+### Fake-memory coverage
+
+The client tests use Archipelago 0.6.8 packet handling and count writes to `CPlayerState + 0x0C`. They cover delivery,
+initial history including starting inventory, reconnect, restart, older saves and a savestate load with unchanged
+pointers. Other cases cover a multiple-tank batch, the slot cap, duplicate packets, damage after a refill, a wrong
+seed, player and revision changes, implausible energy and a failed exact read-back followed by an inventory retry.
+
+The restart test exercises interruption before the slot write, after it and after the energy write. A restart with
+the tank missing can grant it and refill. If the inventory write survives an interruption before the refill, the
+next reconciliation finds the tank already present and keeps the current energy. Damage after a completed refill
+also survives a restart. [T43 test matrix](AP_TANK_RECEIPT_PERSISTENCE_T43.md#test-matrix)
+
+### Live setup
+
+On 2026-11-29, the source client connected to local Archipelago 0.6.8 rooms for the reduced Valhalla seed
+`02053695854357871005`, slot 1 `T42Samus`, seed ID `feff34a59dd5bb86bdf6fc47ddde50db`. The user loaded
+the savestates and took damage in PrimeHack. The read-only probe sampled slot 20 and current energy at
+`CPlayerState + 0x0C` every 0.2 seconds. The room log recorded each server delivery and the client log recorded
+the inventory and refill writes.
+
+### PAL Rev 0 (`RM3P01`)
+
+The room started with no Energy Tank history. The server sent one tank after the injured savestate was loaded.
+
+| Local time | Event | Slot 20 amount/capacity | Current energy |
+|---|---|---|---|
+| 03:04:38 | Injured savestate before delivery | `0/0` | `94.0` |
+| 03:05:07 | AP delivered the tank and the client refilled | `0/0 → 1/1` | `94.0 → 199.0` |
+| 03:05:36–37 | Reloaded the same savestate with the client connected | `1/1 → 0/0 → 1/1` | `199.0 → 94.0 → 199.0` |
+| 03:05:51–58 | Took damage with the restored tank | `1/1` | `199.0 → 189.0` |
+| 03:06:15 | Reloaded the old savestate with the client stopped | `1/1 → 0/0` | `189.0 → 94.0` |
+| 03:06:30 | A fresh client process fetched the existing server history | `0/0 → 1/1` | `94.0 → 199.0` |
+
+The holder, CPlayer, CGameState and CPlayerState addresses stayed the same across the reloads. The room log
+recorded one tank delivery and the client logs recorded three inventory writes and three refills. Damage remained
+at `189.0` while the tank was present until the next load.
+
+### NTSC-U Rev 0 (`RM3E01`)
+
+The room began with two tanks in server history to match the injured two-tank savestate. After the client
+confirmed the seed and received that history, the room sent a third tank.
+
+| Local time | Event | Slot 20 amount/capacity | Current energy |
+|---|---|---|---|
+| 03:08:15–32 | Loaded the injured savestate and connected with both tanks already present | `2/2` | `294.0` |
+| 03:08:39 | AP delivered the third tank and the client refilled | `2/2 → 3/3` | `294.0 → 399.0` |
+| 03:09:15–23 | Took damage with the third tank present | `3/3` | `399.0 → 389.0` |
+| 03:09:52–53 | Reloaded the older two-tank savestate with the client connected | `3/3 → 2/2 → 3/3` | `389.0 → 294.0 → 399.0` |
+| 03:10:05–10 | Took damage again with the restored tank | `3/3` | `399.0 → 391.5` |
+
+The client log confirmed `2/2 → 3/3` on reload. The probe's first sample after loading caught `3/3` at `294.0`
+between the tank and energy writes. The holder, CPlayer, CGameState and CPlayerState addresses stayed the same.
+The room delivered the third tank once. Its first grant and restoration each produced one refill. Damage
+persisted after both refills.
