@@ -1,6 +1,6 @@
 # SPEC – Metroid Prime 3 Archipelago (draft)
 
-As of 2026-11-29 · Status: **E1–E31 decided**
+As of 2026-11-29 · Status: **E1–E32 decided**
 
 ## 1. Goal
 
@@ -103,3 +103,4 @@ Building blocks:
 | E29 | v0.4.1 boot verification (T42 result) | Use the four local T42 cases as T47's boot checklist on the release candidate: PAL with Deflicker on and off, and NTSC-U with MP3Update and Deflicker on and off. The DTM uses a disposable profile with PrimeHack gameplay modifications disabled and ends after the first registered shot at Docking Bay 5. T47 separately tests the packaged AP client in Archipelago 0.6.8, including a check and an Energy Tank delivery | decided 2026-11-28 |
 | E30 | DeathLink (F10) | Plan an opt-in integration with Archipelago DeathLink. A confirmed local death sends one event. A received event applies only in a verified, active game state and must never be echoed back as a local death. T50 identifies candidate death signals and an in-game application method, and defines the live verification needed on PAL and NTSC-U before implementation | decided 2026-11-29 |
 | E31 | Refill when the game regains an Energy Tank (T51) | On the verified PAL and NTSC-U Rev 0 builds, refill to `99 + 100 × confirmed slot 20 amount` once whenever E11 grants or restores a missing tank and exact read-back confirms an increase in slot 20 amount and capacity. This includes restoration from known AP history after loading an older save or savestate, restarting the game or client, or reconnecting. Inventory already at its target grants no refill. Keep the seed, player-state, energy plausibility and read-back checks. Use the inventory increase as the trigger, so T43 receipt persistence is unnecessary for refills. Package the fix as v0.4.2 (T52), with explicit user approval before publication | decided 2026-11-29 (user request) |
+| E32 | DeathLink detection and application evidence (T53) | Use the alive-bit transition corroborated by the same CPlayer's advancing death timer as the detection baseline. T53 observed it for ordinary damage on both regions and for PAL corruption, including death at positive energy. Exclude an energy-only write as an incoming trigger because it failed to reach Game Over on either tested build. Verify a native damage request in T54 and active-play gating in T55 before enabling the integration | decided 2026-11-29 |
