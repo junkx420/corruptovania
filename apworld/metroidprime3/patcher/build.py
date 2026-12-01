@@ -19,7 +19,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from . import deflicker_pal
+from . import deathlink_hook, deflicker_pal
 from . import seed_id as seed_id_lib
 from . import tools as tools_lib
 from .patch_data import PatchData
@@ -184,10 +184,10 @@ def _optional_patches(tools_dir: Path, data_dir: Path, mp3_update: bool, disable
     return [[str(hpatchz), "-f", str(target), str(diff), str(target)] for target, diff in patches]
 
 
-def read_seed_id_from_iso(
+def read_dol_from_iso(
     iso: Path, tools_dir: Path | None = None, *, allow_download: bool = False, progress: ProgressCallback = print
-) -> tuple[seed_id_lib.DolVersion, bytes | None]:
-    """Extract only ``sys/main.dol`` from a disc image with wit and read its seed ID.
+) -> bytes:
+    """Extract only ``sys/main.dol`` from a disc image with wit.
 
     Without ``tools_dir`` the tools are looked up (:func:`.tools.find_tools`); downloaded only if ``allow_download``.
     """
@@ -203,7 +203,14 @@ def read_seed_id_from_iso(
         dol = target / "sys" / "main.dol"
         if not dol.is_file():
             raise PatchToolError(f"{iso}: wit did not extract sys/main.dol")
-        return seed_id_lib.read_seed_id_from_dol_file(dol)
+        return dol.read_bytes()
+
+
+def read_seed_id_from_iso(
+    iso: Path, tools_dir: Path | None = None, *, allow_download: bool = False, progress: ProgressCallback = print
+) -> tuple[seed_id_lib.DolVersion, bytes | None]:
+    """Seed ID in the ``main.dol`` of a disc image (tools as in :func:`read_dol_from_iso`)."""
+    return seed_id_lib.read_seed_id(read_dol_from_iso(iso, tools_dir, allow_download=allow_download, progress=progress))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -243,6 +250,11 @@ def patch_iso(
         mp3_update = game_id == "RM3E01"
         disable_deflicker = game_id in SUPPORTED_GAME_IDS
     pal_deflicker = bool(disable_deflicker) and game_id == "RM3P01"
+    if patch.death_link:
+        try:
+            deathlink_hook.region_for_game_id(game_id)  # before the long extraction
+        except deathlink_hook.DeathLinkHookError as error:
+            raise PatchToolError(str(error)) from error
     # Before extracting: may download the tools ZIP on first use (progress goes to the T23 window).
     tools_dir = Path(tools_dir or tools_lib.find_tools(progress=progress))
     toolchain = Toolchain.from_dir(tools_dir)
@@ -259,7 +271,7 @@ def patch_iso(
         paks.mkdir()
         files = extract / "DATA" / "files"
         main_dol = extract / "DATA" / "sys" / "main.dol"
-        total = 7 if optional_patches or pal_deflicker else 6
+        total = (7 if optional_patches or pal_deflicker else 6) + int(patch.death_link)
         step = 0
 
         def report(message: str) -> None:
@@ -302,6 +314,13 @@ def patch_iso(
         if version.game_id != game_id:
             raise PatchToolError(f"main.dol is {version.description}, but the disc is {game_id}")
 
+        if patch.death_link:
+            report("Installing the DeathLink hook in main.dol...")
+            try:
+                deathlink_hook.install_hook_in_dol_file(main_dol, game_id)
+            except deathlink_hook.DeathLinkHookError as error:
+                raise PatchToolError(str(error)) from error
+
         report("Building ISO...")
         run_tool(wit_copy_command(toolchain, extract / "DATA", out))
     finally:
@@ -311,9 +330,12 @@ def patch_iso(
         out_game_id = read_game_id(out)
         if out_game_id != game_id:
             raise PatchToolError(f"output game ID {out_game_id!r} != input {game_id!r}")
-        _, read_back = read_seed_id_from_iso(out, tools_dir)
+        out_dol = read_dol_from_iso(out, tools_dir)
+        _, read_back = seed_id_lib.read_seed_id(out_dol)
         if read_back != patch.seed_id:
             raise PatchToolError(f"seed ID in output DOL is {read_back!r}, expected {patch.seed_id.hex()}")
+        if patch.death_link and not deathlink_hook.has_hook(out_dol, game_id):
+            raise PatchToolError("the DeathLink hook is missing in the output DOL")
 
     return PatchResult(
         output=out,

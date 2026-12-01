@@ -76,7 +76,9 @@ _STARTING_LOCATION_RE = re.compile(r"^custom [0-9a-f]{1,16} [0-9a-f]{1,16}$")
 _SEED_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 _REQUIRED_KEYS = {"format", "version", "seed_name", "slot", "player_name", "pickups"}
-_OPTIONAL_KEYS = {"seed_id", "starting_items", "starting_location"}
+# death_link (T56) is only written when true. Patch tools without the hook reject the file then (unknown key) instead of
+# building an ISO without it. Files without the key stay valid for old and new tools.
+_OPTIONAL_KEYS = {"seed_id", "starting_items", "starting_location", "death_link"}
 
 
 class PatchDataError(ValueError):
@@ -92,12 +94,13 @@ class PatchData:
     pickups: dict[int, str]  # pickup index 1-99 -> displayed item name
     starting_items: str = STANDARD_STARTING_ITEMS
     starting_location: str = STANDARD_STARTING_LOCATION
+    death_link: bool = False  # install the DeathLink hook (E33, docs/AP_DEATHLINK_T56.md)
 
     def layout_string(self) -> str:
         return layout.layout_string_for_pickups(self.pickups)
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        data = {
             "format": FORMAT_NAME,
             "version": FORMAT_VERSION,
             "seed_name": self.seed_name,
@@ -108,6 +111,9 @@ class PatchData:
             "starting_items": self.starting_items,
             "starting_location": self.starting_location,
         }
+        if self.death_link:
+            data["death_link"] = True
+        return data
 
     def randomizer_patch_data(self) -> dict[str, Any]:
         """Same keys as Randovania's prime3 patcher JSON (``layout patcher-data``), AP settings fixed."""
@@ -133,6 +139,7 @@ def build_patch_data(
     pickups: dict[int, str],
     starting_items: str = STANDARD_STARTING_ITEMS,
     starting_location: str = STANDARD_STARTING_LOCATION,
+    death_link: bool = False,
 ) -> PatchData:
     """Patch data for one slot. ``pickups``: own item -> its item name, item of another world -> ``layout.AP_ITEM``."""
     data = PatchData(
@@ -143,6 +150,7 @@ def build_patch_data(
         pickups=dict(pickups),
         starting_items=starting_items,
         starting_location=starting_location,
+        death_link=death_link,
     )
     validate(data)
     return data
@@ -168,6 +176,8 @@ def validate(data: PatchData) -> None:
         raise PatchDataError(f"starting_items must look like 'custom <43 hex digits>': {data.starting_items!r}")
     if not _STARTING_LOCATION_RE.match(data.starting_location):
         raise PatchDataError(f"starting_location must look like 'custom <world> <area>': {data.starting_location!r}")
+    if not isinstance(data.death_link, bool):
+        raise PatchDataError(f"death_link must be true or false, got {data.death_link!r}")
 
 
 def from_json(raw: dict[str, Any]) -> PatchData:
@@ -216,6 +226,7 @@ def from_json(raw: dict[str, Any]) -> PatchData:
         pickups=pickups,
         starting_items=raw.get("starting_items", STANDARD_STARTING_ITEMS),
         starting_location=raw.get("starting_location", STANDARD_STARTING_LOCATION),
+        death_link=raw.get("death_link", False),
     )
     validate(data)
     return data

@@ -35,9 +35,7 @@ def open_patch_build(tmp_path, monkeypatch):
     monkeypatch.setattr(patch_data, "read_container", lambda _: (data, {}))
     monkeypatch.setattr(build.platform, "system", lambda: "Windows")
     monkeypatch.setattr(build.tempfile, "tempdir", str(tmp_path))
-    monkeypatch.setattr(
-        build, "read_seed_id_from_iso", lambda iso, _: seed_id.read_seed_id(iso.read_bytes()[6:518])
-    )
+    monkeypatch.setattr(build, "read_dol_from_iso", lambda iso, _: iso.read_bytes()[6:518])
     commands = []
     steps = []
     monkeypatch.setattr(open_patch, "_patch_with_window", lambda patch: patch(steps.append))

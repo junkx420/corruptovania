@@ -16,7 +16,7 @@ class TestOpenPatch(unittest.TestCase):
     def setUp(self) -> None:
         self.patch_file = Path("seed.apmp3")
         self.output = self.patch_file.with_suffix(".iso")
-        self.data = SimpleNamespace(player_name="Samus", slot=1, seed_name="Seed", seed_id=bytes(16))
+        self.data = SimpleNamespace(player_name="Samus", slot=1, seed_name="Seed", seed_id=bytes(16), death_link=False)
         self.result = SimpleNamespace(output=self.output, game_id="RM3P01", seed_id=self.data.seed_id)
         manifest = {"player_name": "Samus", "server": "localhost:1234"}
         self.options = SimpleNamespace(iso_file="original.iso", tools_folder="", output_folder="")
@@ -27,7 +27,7 @@ class TestOpenPatch(unittest.TestCase):
         self.enterContext(patch.object(Utils, "gui_enabled", True))
         self.messagebox = self.enterContext(patch.object(Utils, "messagebox"))
         self.launch_client = self.enterContext(patch.object(client, "launch"))
-        self.read_seed = self.enterContext(patch.object(open_patch.build, "read_seed_id_from_iso"))
+        self.read_dol = self.enterContext(patch.object(open_patch.build, "read_dol_from_iso"))
         self.output_exists = self.enterContext(patch.object(Path, "is_file", return_value=False))
         self.patch_iso = self.enterContext(patch.object(open_patch.build, "patch_iso"))
 
@@ -112,14 +112,31 @@ class TestOpenPatch(unittest.TestCase):
 
     def test_matching_seed_reuses_iso_without_window(self) -> None:
         self.output_exists.return_value = True
-        self.read_seed.return_value = (SimpleNamespace(game_id="RM3P01"), self.data.seed_id)
+        self.enterContext(patch.object(open_patch.seed_id, "read_seed_id",
+                                       return_value=(SimpleNamespace(game_id="RM3P01"), self.data.seed_id)))
+        self.read_dol.return_value = b""
         self.enterContext(patch.object(open_patch, "_update_stamp", return_value="True 123 456\n"))
         self.enterContext(patch.object(Path, "read_text", return_value="True 123 456\n"))
 
         with patch.object(open_patch, "_patch_with_window") as window:
             open_patch.patch_and_launch(str(self.patch_file))
 
-        self.read_seed.assert_called_once_with(self.output, None)
+        self.read_dol.assert_called_once_with(self.output, None)
         window.assert_not_called()
         self.patch_iso.assert_not_called()
         self.launch_client.assert_called_once_with("--connect", "localhost:1234", "--name", "Samus")
+
+    def test_matching_seed_without_the_hook_is_rebuilt(self) -> None:
+        self.output_exists.return_value = True
+        self.data.death_link = True
+        self.enterContext(patch.object(open_patch.seed_id, "read_seed_id",
+                                       return_value=(SimpleNamespace(game_id="RM3P01"), self.data.seed_id)))
+        self.enterContext(patch.object(open_patch, "_update_stamp", return_value="True 123 456\n"))
+        self.enterContext(patch.object(Path, "read_text", return_value="True 123 456\n"))
+        self.enterContext(patch.object(Path, "write_text"))
+        self.read_dol.return_value = b""
+        self.patch_iso.return_value = self.result
+
+        open_patch.make_iso(self.patch_file, gui=False)
+
+        self.patch_iso.assert_called_once()

@@ -5,6 +5,7 @@ Stdlib only, no Randovania and no Archipelago import, so it also runs outside Ar
 - :mod:`.layout`: copy of Randovania's letter table and checksum (layout string for MP3Randomizer)
 - :mod:`.patch_data`: the AP patch data format (JSON) and :func:`build_patch_data` for T05b
 - :mod:`.seed_id`: seed ID in the DOL build info (write here, read in the client, T18)
+- :mod:`.deathlink_hook`: DeathLink hook in the DOL, only for seeds that enable it (T56)
 - :mod:`.build`: original ISO + patch data -> patched ISO
 """
 
