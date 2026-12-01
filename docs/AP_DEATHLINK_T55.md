@@ -162,7 +162,7 @@ The hook needs no separate check for pause, loading or the title menu, because t
 
 ## Decisions proposed
 
-The user accepted all five on 2026-12-01. SPEC.md is outside the T55 scope and does not record them yet.
+The user accepted all five on 2026-12-01. Decisions 1 to 4 are recorded as E34, the open items of decision 5 as T58.
 
 1. Use the flagged record above and make its T56 checks a release condition.
 2. Accept that a remote death in active Hypermode shows the corruption sequence with the blue Game Over. The alternative is to drop requests while `PS+0x94C != 0`.
