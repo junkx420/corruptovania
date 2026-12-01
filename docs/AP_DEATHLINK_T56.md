@@ -168,7 +168,7 @@ Release condition (E34). One emulator at a time, copies of the T53 profiles, hoo
 **Start and free space**
 1. Both regions boot and reach play. Magic and version readable, `request_id`, `last_id`, `result` 0, nothing fires for several minutes.
 2. The hook bytes and the mailbox stay intact after world changes, Game Over, HOME menu, reset from the HOME menu, emulator reset and 30 minutes of play. After a reset the mailbox is back at its DOL values.
-3. `gate_frames` reaches 30 in play, `gate_fail` shows the expected number in the states of the T55 table, the count restarts after pause (time base) and after loading.
+3. `gate_frames` reaches 30 in play, `gate_fail` shows the expected number in the states of the T55 table, the count restarts after pause (time base) and after a room or world load that interrupts the tick. Loading a savestate restores the count instead (rule 9).
 4. PrimeHack with bloom, noclip and mouse controls on: hook and PrimeHack patches coexist. Check PrimeHack's *Invulnerability* separately, it patches the vulnerability method the request passes through.
 5. All patch combinations boot: PAL Deflicker on and off, NTSC-U none, Deflicker only, MP3Update only, both.
 
