@@ -162,6 +162,8 @@ The hook needs no separate check for pause, loading or the title menu, because t
 
 ## Decisions proposed
 
+The user accepted all five on 2026-12-01. SPEC.md is outside the T55 scope and does not record them yet.
+
 1. Use the flagged record above and make its T56 checks a release condition.
 2. Accept that a remote death in active Hypermode shows the corruption sequence with the blue Game Over. The alternative is to drop requests while `PS+0x94C != 0`.
 3. Fix 30 frames for the hook and two polls for the client, and block Phaaze until the ending is tested.
