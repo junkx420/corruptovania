@@ -1,6 +1,6 @@
 # DeathLink hook for PAL and NTSC-U Rev 0 (T56)
 
-**Status: T56a, offline checked only.** Everything below comes from the executables, the T54/T55 captures, an interpreter or builds that were compared byte for byte. The hook has **not** run in PrimeHack or Dolphin. The live checks are in [T56b](#t56b-live-checklist) and stay a release condition (E34).
+**Status: partial.** T56a built the hook and checked it offline. T56b ran it in PrimeHack 1.0.9 on PAL and NTSC-U Rev 0: all 18 regular requests killed, see [T56b results](#t56b-results). **Difficulty 2 was only simulated**, and some checklist points were not run. The sections before the results describe T56a, where "offline" means that nothing had run in an emulator.
 
 The design in the first three sections was fixed before the code was written. Afterwards only the addresses of record and mailbox moved by 32 bytes, to make room for the code. Inputs: [T54](AP_DEATHLINK_T54.md), [T55](AP_DEATHLINK_T55.md), E33 and E34.
 
@@ -187,9 +187,115 @@ Release condition (E34). One emulator at a time, copies of the T53 profiles, hoo
 
 Not part of T56b: Phaaze, NTSC-U Hypermode and corruption, the Command Visor (T58), and the client (T57).
 
+## T56b results
+
+2026-12-01, 21:26 to 22:34, PrimeHack 1.0.9, one instance at a time, hook ISOs from T56a with their recorded SHA-256. Terms: *measured* comes from the probe, *operator* is what the player confirmed in chat, *simulated* means that a value was set by hand.
+
+**Setup.** Copies of the T53 profiles without their savestates, started from in-game saves. Every savestate used for a hook test was made with the hook ISO. Regular profiles: PAL Valhalla (Deflicker on), NTSC-U Valhalla (MP3Update and Disable Deflicker on), PAL Pirate Homeworld for Hypermode (a T21 save on the same PAL hook ISO). The last NTSC-U and the last PAL session had the debugger interface on. The first PAL session started with CPU Clock Override 4.59x, all later ones had it off at the operator's request. The operator plays with a gamepad.
+
+**Probe.** [deathlink_mailbox_probe.py](../apworld/tools/live/deathlink_mailbox_probe.py) writes only the three client words of the mailbox, and only after it verified disc, revision, seed, Deflicker, all hook bytes, the call, magic and version. It logged every 5 ms and compared the whole hook area twice a second. It never found a changed hook byte while a hook disc ran.
+
+### Requests
+
+All 18 regular requests were consumed with `result` 3. In every one the energy fell to 0 and the alive bit was clear at the first sample that showed the consumed ID. The operator confirmed Game Over, Continue and normal control for each.
+
+| Case | Region | Energy before | ID | Frame issued / fired | Player gone after | Game Over (operator) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Standing | NTSC-U | 299 | `acb92b0e` | 1412 / 1413 | 3.56 s | red |
+| Morph Ball | NTSC-U | 299 | `28035a90` | 2222 / 2222 | 2.86 s | red |
+| Standing | PAL | 99 | `20ad2c34` | 1412 / 1412 | 3.65 s | red |
+| Morph Ball | PAL | 99 | `9899410d` | 1662 / 1663 | 2.64 s | red |
+| Hypermode, `PS+0x94C` = 5 | PAL | 699 | `5d7a884e` | 3303 / 3304 | 3.56 s | Dark Samus, blue |
+| Standing, after the Hypermode death | PAL | 799 | `d3906017` | 1447 / 1447 | 3.70 s | red |
+| Low energy, standing | PAL | 4.0 | `061a45ba` | 4646 / 4646 | 3.55 s | red |
+| Low energy, Morph Ball | PAL | 4.0 | `271e5058` | 5392 / 5392 | 2.58 s | red |
+| Low energy, standing | NTSC-U | 3.5 | `d05c91da` | 3668 / 3668 | 3.55 s | red |
+| Low energy, Morph Ball | NTSC-U | 3.5 | `e2d8b4e7` | 4179 / 4179 | 2.57 s | red |
+| Difficulty 2 **simulated**, standing | NTSC-U | 299 | `1cb50141` | 11829 / 11829 | 3.54 s | red |
+| Difficulty 2 **simulated**, Morph Ball | NTSC-U | 299 | `c31abbb0` | 15325 / 15325 | 2.57 s | red |
+| Difficulty 2 **simulated**, standing | PAL | 99 | `00a3a408` | 6152 / 6152 | 3.54 s | red |
+| Difficulty 2 **simulated**, Morph Ball | PAL | 99 | `bb73f700` | 6738 / 6738 | 2.57 s | red |
+| Count after a pause | PAL | 99 | `18eba232` | 5927 / 5955 | 4.01 s from the write | red |
+| Count after a pause | NTSC-U | 299 | `82d5a02c` | 1925 / 1954 | not followed | red |
+| Death for checklist 16 | PAL | 99 | `66631592` | 4781 / 4781 | not followed | red |
+| PrimeHack *Invulnerability* on | NTSC-U | 299 | `2d46b64e` | 1830 / 1830 | 3.61 s | red |
+
+- **Death window.** 211 timer values and about 3.5 s standing and in Hypermode, 150 or 151 values and 2.54 to 2.81 s in Morph Ball, as in T55.
+- **Low energy.** The operator lowered it in normal play and reported nothing unusual in the hit feedback. The negative remaining energy that T55 warned about had no visible effect.
+- **Difficulty 2.** "Hyper" is not unlocked in the test saves (operator). With Samus standing in play, the word at `GS+0x1A40` was set from 0 to 2 in PrimeHack's memory view and read back as 2 before the request. The Morph Ball cases loaded a savestate made in that state. After Continue the value was 0 again. Nothing else of a real difficulty 2 game was active.
+- **Invulnerability.** The request killed although the vulnerability method was patched (`480000AC`). The option does not protect from DeathLink. Only run on NTSC-U.
+- **H10.** On both regions the pause left the frame counter unchanged and the count went back to 1. The request fired on exactly the 30th counted frame (5926 to 5955, 1925 to 1954).
+- **Second request.** A further request with a new ID followed a Continue in the same run after the standing death and after the low-energy Morph Ball death on both regions, after the Hypermode death, and after the simulated Morph Ball death on NTSC-U. After the two low-energy standing deaths and the simulated standing deaths, the next request followed a savestate load instead.
+
+### Checklist by region
+
+| # | Point | PAL | NTSC-U |
+| --- | --- | --- | --- |
+| 1 | Boot, magic and version readable, all zero, nothing fires by itself | passed | passed |
+| 2 | Hook intact after world change | passed (Valhalla to Norion) | passed (Valhalla to Norion) |
+| 2 | Hook intact after Game Over and Continue | passed | passed |
+| 2 | Emulator reset restores the DOL values | passed (`f4043abe`/4 back to 0/0) | passed (`c740873a`/4 back to 0/0) |
+| 2 | Wii HOME menu, reset from it | not checkable: not reachable in PrimeHack or Dolphin (operator) | not checkable |
+| 2 | 30 minutes of play in one session | not checked: longest session about 16 minutes | not checked: longest session about 20 minutes |
+| 3 | `gate_frames` reaches 30 in play, count restarts after pause and scan text, restarts after loads | passed | passed |
+| 3 | `gate_fail` in the T55 states | passed for 5 (cutscene), 6 (cockpit) and 3 (death sequence). 1, 2, 4, 7, 8, 9 and 11 never appeared. | passed for the same three |
+| 4 | Bloom, noclip and control-state patches next to the hook | passed, all three code changes present at the same time | passed |
+| 4 | Mouse controls in use | not checked (gamepad) | not checked (gamepad) |
+| 4 | *Invulnerability* next to the hook | passed (bytes only) | passed (bytes) and request `result` 3 |
+| 5 | All patch combinations boot | Deflicker on: passed. Off: not checked | MP3Update and Deflicker: passed. The other three: not checked |
+| 6, 8 | Standing | passed | passed |
+| 7, 9 | Morph Ball | passed | passed |
+| 10 | Active Hypermode | passed | not part of T56b (T58) |
+| 11 | Energy below 6.5, standing and Morph Ball | passed | passed |
+| 12 | Difficulty 2, standing and Morph Ball | simulated, passed | simulated, passed |
+| 13 | `result` 3, Game Over, Continue, control, second request | passed, with the restriction above | passed, with the restriction above |
+| 14 | Fallback record | not needed, flag did not fail | not needed |
+| 15 | Same ID (fired and expired), expired, future, half-written, withdrawn | passed | passed (same ID only with a fired one) |
+| 15 | Next ID within 30 frames | passed through the pause case. Directly after firing it cannot be observed, the player is dead. | passed, same restriction |
+| 16 | Pause, scan text, cutscene, cockpit, death sequence, loading, title menu | passed, 7 of 7 without effect | passed, 7 of 7 without effect |
+| 17 | Savestate in play without a request | passed | passed |
+| 17 | Savestate with a pending request | passed: fired once at once, as E35 expects | passed: same |
+| 17 | Dying savestate | passed: kept dying, no second request | passed: same |
+| – | Old savestate without hook | passed: refused twice, nothing written | not run (allowed once) |
+| 18 | Frame time | not checked | not checked |
+
+Points 5 (rest), 18, the 30 minutes and the Invulnerability request on PAL were dropped when the operator asked to limit the session to what E34 needs.
+
+### E34 release conditions
+
+| Condition | Answer |
+| --- | --- |
+| Flag `0x4000` on NTSC-U | **met**, measured and confirmed, 8 of 8 requests |
+| Standing on both regions | **met** |
+| Morph Ball on both regions | **met** |
+| Energy below 6.5 on both regions | **met**, standing at 4.0 and 3.5, in Morph Ball at 4.0 and 3.5 |
+| Difficulty 2 | **not met with a real save.** Simulated on both regions, standing and in Morph Ball, 4 of 4 requests killed. The project lead decides whether this is enough. |
+
+### Findings for T57
+
+1. **A savestate with a pending request fires at once.** The count is restored as 30, so there is no delay. Afterwards the old ID stays in `request_id`. It did not fire again after Continue, but the client has to clear it (rule 9).
+2. **A request issued in pause, scan text, loading or the title menu stays pending** because the hook does not run there. It is not consumed as expired until the game goes on. The client must withdraw it, the lease alone does not.
+3. In states where the hook runs but a gate is closed, the request was consumed as expired after 1.0 to 1.3 s, 61 or 62 frames as sampled.
+4. During the call the probe could see `result` 1 with the energy already lowered (92.5 of 99) or at 0 with the alive bit still set. Wait for `result` 2 or 3 before judging.
+5. PrimeHack's *Invulnerability* does not block a received death.
+6. The frame counter and the player pointer can be valid for one frame before a spawn scene, as in T55. The hook counted 1 there and never got further.
+
+### Deviations and limits
+
+- **No fresh savestate** before the PAL request `18eba232`. The operator reported slot 6 as saved, the file was from before. All other requests had one.
+- **Answers that the measurement did not support** were not used: pause and door in the first PAL step, the first Continue report (4 s after the death), the first scan-text attempt, the first report of the dying savestate on PAL and of the pending savestate on NTSC-U. Each was repeated and then seen in the log. The trigger of one return to the title on NTSC-U (21:38) was not named by the operator.
+- **Operator's view** was asked with fixed answers that named the expected result first. Bloom was changed according to the operator. The log shows the patch, not the value.
+- **Dialogs and follow-up commands were often sent together,** so an answer such as "not yet" would not have stopped the command. State checks guarded every request, and no request went out against an answer. The last switch to PAL was started this way without a yes and was stopped by the operator before anything ran. From then on each question was asked alone.
+- One save position per profile. Phaaze, NTSC-U Hypermode and corruption and the Command Visor are T58.
+
+### Test integrity
+
+Every start used the command line with `-u` on a T56b copy. The process list showed exactly one instance each time. There was no GDB stub, no prompt and no firewall change. The assistant operated only the debugger window that the operator had brought to the front, for the two difficulty values. Timestamps and SHA-256 of the 22 Config files and both Wii saves of the operator's own profile were identical before, during and after. Size and timestamp of all files of T53 to T56 were unchanged, and the three test saves kept their hashes. Captures, savestates, profiles and ISOs stay outside the repository.
+
 ## Open points
 
-- All of T56b.
+- A real difficulty 2 save. Whether the simulated result is enough for E34 is a decision of the project lead.
+- The checklist points marked *not checked* in the [T56b results](#t56b-results).
 - T57 has to implement rules 1 to 11, in particular the rollback handling of rule 9.
 - H3 and H6 can delay a request in situations T55 did not visit. `gate_fail` shows which gate it is.
 - `RM3J01` has no hook. A DeathLink seed stops with an error there.
