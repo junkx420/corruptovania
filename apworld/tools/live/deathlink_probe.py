@@ -1,4 +1,4 @@
-"""Capture T53 DeathLink fields from one disposable PrimeHack session."""
+"""Capture DeathLink fields (T53) and active-play gate candidates (T55) from one disposable PrimeHack session."""
 
 from __future__ import annotations
 
@@ -20,6 +20,10 @@ ANCHORS = {
     b"RM3P01": (0x8014CCD0, 0x8014CD94, 0x80276FA8, 0x80277110, 0x8027687C),
     b"RM3E01": (0x8014C204, 0x8014C2C8, 0x80275C90, 0x80275DF8, 0x80275564),
 }
+# T55: pointer to the object with the cutscene-skip bit, then player tick entry, call site and cinematic camera getter.
+SKIP_POINTER = {b"RM3P01": 0x80680230, b"RM3E01": 0x8067DC08}
+TICK_WORDS = (0x9421FF60, 0xFC20F890, 0x80630030)
+TICK_ANCHORS = {b"RM3P01": (0x801504EC, 0x801505E0, 0x8004EFDC), b"RM3E01": (0x8014F9F8, 0x8014FAEC, 0x8004EEAC)}
 FILTERS = {b"RM3P01": 0x805A860A, b"RM3E01": 0x805A600A}
 FILTER_OFFSETS = (0, 0x78, 0xB4, 0xF0)
 FILTER_BYTES = {"on": bytes.fromhex("00001516150000"), "off": bytes.fromhex("08080a0c0a0808")}
@@ -125,6 +129,100 @@ def read_sample(memory, game_id: bytes) -> Sample:
                   tanks, slot41, slot47)
 
 
+@dataclass(frozen=True)
+class Gates:
+    """Read-only active-play gate candidates (T55). A field is None where its object is not resolved."""
+
+    frame: int
+    state: int
+    load_stage: int
+    transition: int
+    flags: int
+    skip: int | None
+    camera: int | None
+    camera_flags: int | None
+    camera_props: int | None
+    actor_flags: int | None
+    think_frame: int | None
+    state_time: float | None
+    movement: int | None
+    morph: int | None
+    settled: int | None
+    player_bits: int | None
+    morph_timer: float | None
+    scripted: int | None
+    visor: int | None
+    phase: int | None
+    suit: int | None
+    item48: int | None
+    difficulty: int | None
+    area_state: int | None
+    control_flags: int | None
+    disabled_controls: int | None
+
+    @property
+    def cinematic(self) -> int | None:
+        return None if self.camera_flags is None else int(bool(self.camera_flags & 0x20000000))
+
+    def row(self) -> tuple:
+        hexed = ("flags", "camera", "camera_flags", "camera_props", "actor_flags", "player_bits", "control_flags")
+        values = ((name, getattr(self, name)) for name in self.__dataclass_fields__)
+        return (*(hex(value) if name in hexed and value is not None else value for name, value in values),
+                self.cinematic)
+
+
+GATE_COLUMNS = (*Gates.__dataclass_fields__, "cinematic")
+
+
+def verify_tick(memory, game_id: bytes) -> None:
+    if tuple(word(memory, address) for address in TICK_ANCHORS[game_id]) != TICK_WORDS:
+        raise ValueError("Player-tick instruction anchors do not match")
+
+
+def read_gates(memory, game_id: bytes) -> Gates:
+    build = BUILDS[game_id]
+    manager = build.player_holder_pointer - 0x28
+
+    def follow(address: int | None, *offsets: int) -> int | None:
+        for offset in offsets:
+            if address is None or not valid_pointer(address, offset + 4):
+                return None
+            address = word(memory, address + offset)
+        return address
+
+    def number(base: int | None, offset: int, layout: str):
+        size = struct.calcsize(layout)
+        if base is None or not valid_pointer(base, offset + size):
+            return None
+        return struct.unpack(layout, memory.read_bytes(base + offset, size))[0]
+
+    raw = memory.read_bytes(manager + 0x29C, 0x390 - 0x29C)
+    frame, state, load_stage, transition = (
+        struct.unpack_from(">I", raw, offset - 0x29C)[0] for offset in (0x29C, 0x2B4, 0x2B8, 0x354))
+    flags, = struct.unpack_from(">H", raw, 0x38C - 0x29C)
+    skip = number(word(memory, SKIP_POINTER[game_id]), 0x12C, ">B")
+    camera = follow(manager, 0x38, 0x34, 0x30)
+    holder = word(memory, build.player_holder_pointer)
+    player = follow(holder, 0x2184)
+    if number(player, 0, ">I") != build.player_vtable:
+        player = None
+    gs = word(memory, build.game_state_pointer)
+    ps = follow(gs, 0x24)
+    area = number(player, 4, ">I")
+    area_state = None
+    if area is not None and area < 0x200:
+        area_state = number(follow(holder, 0x2134, 0x38, area * 8 + 4), 0x98, ">I")
+    controls = None if player is None else memory.read_bytes(player + 0x35C8, 0x44).count(b"\x00")
+    return Gates(
+        frame, state, load_stage, transition, flags, skip,
+        camera or None, number(camera, 0x38, ">I"), number(camera, 0x1EC, ">I"),
+        number(player, 0x38, ">I"), number(player, 0x28, ">I"), number(player, 0x36C, ">f"),
+        number(player, 0x29C, ">I"), number(player, 0x358, ">I"), number(player, 0x3578, ">I"),
+        number(player, 0x34EE, ">B"), number(player, 0x2A90, ">f"), number(follow(player, 0x2AC4), 0xC60, ">I"),
+        number(ps, 0x30, ">I"), number(ps, 0x94C, ">I"), number(ps, 0x120, ">I"), number(ps, 0x294, ">I"),
+        number(gs, 0x1A40, ">I"), area_state, number(player, 0x34EC, ">B"), controls)
+
+
 def zero_once(memory, sample: Sample, args: argparse.Namespace) -> Sample:
     if (sample.world in (0, 0xFFFFFFFFFFFFFFFF, FRONTEND) or sample.ps != sample.player_ps
             or not sample.power_beam_capacity or sample.alive != 1 or sample.timer != 0 or sample.tanks is None):
@@ -156,6 +254,7 @@ def main() -> None:
     watch = sub.add_parser("watch", help="sample by wall clock and keep every sample")
     watch.add_argument("--interval", type=float, default=0.005)
     watch.add_argument("--seconds", type=float, default=300)
+    watch.add_argument("--gates", action="store_true", help="also record the read-only T55 gate candidates")
     zero = sub.add_parser("zero-once", help="use with the emulator paused in a confirmed damage-free test save")
     zero.add_argument("--world", type=lambda value: int(value, 0), required=True)
     zero.add_argument("--area", type=lambda value: int(value, 0), required=True)
@@ -169,16 +268,20 @@ def main() -> None:
 
     start = time.perf_counter()
     writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(("elapsed_s", "utc_ns", "event", *COLUMNS))
+    gates = args.command == "watch" and args.gates
+    writer.writerow(("elapsed_s", "utc_ns", "event", *COLUMNS, *(GATE_COLUMNS if gates else ())))
 
     def emit(event: str, sample: Sample) -> None:
-        writer.writerow((f"{time.perf_counter() - start:.6f}", time.time_ns(), event, *sample.row()))
+        extra = read_gates(memory, args.game_id).row() if gates else ()
+        writer.writerow((f"{time.perf_counter() - start:.6f}", time.time_ns(), event, *sample.row(), *extra))
         sys.stdout.flush()
 
     try:
         verify(memory, args.game_id, args.seed_id, args.deflicker)
         print(f"Verified {args.game_id.decode()} Rev 0, seed {args.seed_id.hex()}, Deflicker {args.deflicker}, "
               "and five death-path instructions.", file=sys.stderr, flush=True)
+        if gates:
+            verify_tick(memory, args.game_id)
         sample = read_sample(memory, args.game_id)
         emit("verified", sample)
         if args.command == "zero-once":
