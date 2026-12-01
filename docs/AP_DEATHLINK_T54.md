@@ -1,10 +1,10 @@
 # Native DeathLink damage in PrimeHack (T54)
 
-**Result.** An ordinary death and one debugger-raised hit reached the same native death sequence, Game Over and Continue on PAL and NTSC-U Rev 0. On NTSC-U a standalone native request, built without an existing hit, worked once nonlethally and once lethally through Game Over and Continue. A memory-writing client cannot make that call, so a product needs a small DOL hook. The standalone call has not been run on PAL.
+**Result.** An ordinary death and one debugger-raised hit reached the same native death sequence, Game Over and Continue on PAL and NTSC-U Rev 0. A standalone native request, built without an existing hit, worked once nonlethally and once lethally through Game Over and Continue on each build. A memory-writing client cannot make that call, so a product needs a small DOL hook.
 
 ## Test setup
 
-PAL was measured on 2026-11-29 and NTSC-U on 2026-12-01. The operator used independently copied PAL and NTSC-U Valhalla profiles and Wii saves from [T53](AP_DEATHLINK_T53.md). PrimeHack 1.0.9 ran with the debugger enabled and one test profile at a time. Each run used seed `02053695854357871005`, slot 1 `T42Samus`, and embedded ID `feff34a59dd5bb86bdf6fc47ddde50db`. The comparison starts from a saved living player in Repair Bay, world `0xC133F919C108BDF9`, area `0x4`. Continue uses the in-game save in Docking Bay 5, area `0x2`.
+The PAL hits were measured on 2026-11-29, NTSC-U and the PAL standalone calls on 2026-12-01. The operator used independently copied PAL and NTSC-U Valhalla profiles and Wii saves from [T53](AP_DEATHLINK_T53.md). PrimeHack 1.0.9 ran with the debugger enabled and one test profile at a time. Each run used seed `02053695854357871005`, slot 1 `T42Samus`, and embedded ID `feff34a59dd5bb86bdf6fc47ddde50db`. The comparison starts from a saved living player in Repair Bay, world `0xC133F919C108BDF9`, area `0x4`. Continue uses the in-game save in Docking Bay 5, area `0x2`.
 
 | Build | Disc revision | Regional configuration |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ The [T53 read-only probe](../apworld/tools/live/deathlink_probe.py) verifies the
 
 Use the log action for each code breakpoint. For the last two timer breakpoints, filter to the initial store (old timer zero) and the first positive read-back (timer greater than zero and less than `0.02`). The log includes r3–r12 and LR. Add named variables to conditions for FPRs and dereferenced arguments. For example, at the death entry use `target = read_u32(r4), source = read_u32(r5), hp_before = f1, 1`. [T50 regional DOL analysis](AP_DEATHLINK_T50.md#pal-and-ntsc-u-evidence)
 
-In the first NTSC-U death the debugger logged no breakpoint, although the list was saved in the profile. It logged them after the operator was asked to press Load in the Breakpoints tab, so that death has probe data only. The GDB stub was tried once and dropped: the operator reported about 7 fps, against 59.94 fps without it, and it listens on all interfaces. No measurement uses it. The operator played and confirmed the screen. On NTSC-U the assistant operated the debugger window.
+In the first NTSC-U death the debugger logged no breakpoint, although the list was saved in the profile. It logged them after the operator was asked to press Load in the Breakpoints tab, so that death has probe data only. In the later PAL session the list was visibly empty until Load was pressed. The GDB stub was tried once and dropped: the operator reported about 7 fps, against 59.94 fps without it, and it listens on all interfaces. No measurement uses it. The operator played and confirmed the screen. On NTSC-U the assistant operated the debugger window.
 
 Instruction and register values come from the debugger log or the Registers view, memory values from the probe capture, screen observations from the operator. *(not in the logs)* marks draft statements that the saved T54 captures do not support.
 
@@ -115,7 +115,7 @@ A wrapper at PAL `0x80276758` / NTSC-U `0x80275440` calls the outer function. It
 
 The environment-damage branch itself was not executed in the test. The method also has an early return before this site that depends on a game-state query. Both are static observations.
 
-### Trial 1: nonlethal
+### NTSC-U trial 1: nonlethal
 
 From the baseline, emulation stopped at `0x8014FAEC` (`r1 = 0x806959C0`). With the emulator stopped, a frame was written below r1 at `0x80695940`: back chain, the player's ID word `0x00010000` three times, and the natural damage record with damage 5.0 and zero at `+0x10`. The Registers view set r1 to that frame, r3 to the state manager, r4–r7 to the records and PC to `0x80275440`. LR already held `0x8014FAEC`. Every edit was read back.
 
@@ -123,7 +123,7 @@ The log shows one inner entry: `f1 = 6.5`, `LR = 0x80274DE4`, r6 the player, ene
 
 **Scaling.** 5.0 became 6.5 and 300.0 became 390.0, a factor of 1.3. The outer function copies the record through PAL `0x80276900` / NTSC-U `0x802755E8`, which can scale it when bit `0x10` of the flag byte is set. The source of the factor was not traced, so a request needs damage well above the current energy.
 
-### Trial 2: lethal
+### NTSC-U trial 2: lethal
 
 Same savestate, stack address and edits, with damage 300.0 and the same 299.0 baseline.
 
@@ -133,11 +133,32 @@ Same savestate, stack address and edits, with damage 300.0 and the same 299.0 ba
 - After r1 was restored, the first timer store was `0.01666666753590107`. The probe measured 3.56 s to the last valid timer sample, with 211 distinct values to `3.5166640`. The 18.7 s between the cleared bit and the first timer sample is the debugger stop.
 - The operator confirmed the red Game Over screen, Continue, and a controllable player in Docking Bay 5. The probe read `0x80EAD7E0`, 299.0 energy, byte `0x86` and timer zero.
 
+### PAL trials
+
+Run on 2026-12-01 with a fresh copy of the PAL test profile and the saved 84.0-energy Repair Bay state, whose file hash matched before and after. The probe verified `RM3P01` Rev 0, the seed, Deflicker off and the five instruction words. The words at the call site, the wrapper, the method entry, the environment-damage call and the vtable slot `0x8059524C` (`0x801504EC`) matched the static mapping in memory.
+
+A break at `0x801505E0` stopped in free play with no damage active. Both stops had `r30 = CPlayer = 0x80B7E1A0`, `r31 = 0x805C7570`, `LR = 0x801505E0`, `r12 = 0x801504EC`, `r1 = 0x80698000`, back chain `0x806980A0` and return address `0x802742F8`, the only PAL match for NTSC-U `0x80272FE8`. No value deviated from the static mapping. The frame was built as on NTSC-U at `0x80697F80`, with PC at `0x80276758`. The damage record is the one captured on NTSC-U, with the same two changes. Every edit was read back.
+
+| | PAL nonlethal | PAL lethal | NTSC-U nonlethal | NTSC-U lethal |
+| --- | --- | --- | --- | --- |
+| Requested → applied damage | 5.0 → 6.5 | 300.0 → 390.0 | 5.0 → 6.5 | 300.0 → 390.0 |
+| Factor | 1.3 | 1.3 | 1.3 | 1.3 |
+| Energy | 84.0 → 77.5 | 84.0 → -306.0 | 299.0 → 292.5 | 299.0 → -91.0 |
+| Inner entry LR | `0x802760FC` | `0x802760FC` | `0x80274DE4` | `0x80274DE4` |
+| Death call target / source | none | `00010000` / `00010000` | none | `00010000` / `00010000` |
+| Alive byte, timer at that store | stays `86` | `86 → 06`, 0 | stays `86` | `86 → 06`, 0 |
+| First timer store | none | 0.0166667 | none | 0.0166667 |
+| Timer window, distinct values | none | 3.64 s, 211 | none | 3.56 s, 211 |
+| Return r1 as set, nonvolatile registers unchanged | yes | yes | yes | yes |
+| Operator | normal movement, aiming, firing | Game Over, Continue, control | normal movement, aiming, firing | Game Over, Continue, control |
+
+Each trial logged exactly one inner entry. In the lethal PAL trial the death branch went `0x80277110 → 0x802767F8`, and the 15.9 s between the cleared bit and the first timer sample is the debugger stop. After Continue the probe read `0x80E03E80` in area `0x2` with 99.0 energy, byte `0x86` and timer zero. r13–r31, f14–f31 and CR2–CR4 were compared in the Registers view. The factor 1.3 is the same on both builds, and its source was not traced.
+
 ### Answer
 
 **A standalone trigger is possible. A product needs a hook.** The game accepts a request built from scratch at a verified point of active play, without an existing hit, and runs its normal death sequence. The debugger can do this with stack writes and register edits. A client that only writes memory cannot execute the call. Limits of this evidence:
 
-- One nonlethal and one lethal call, on NTSC-U, from one savestate and position. **The standalone call was not run on PAL.** Its addresses are mapped statically.
+- One nonlethal and one lethal call per build, each build from one savestate and position.
 - Repeated calls, Morph Ball, Hypermode, transitions and an active-play gate are untested. The player's own ID was used as source. Other sources are untested.
 
 ### Mechanisms for a follow-up task (nothing is implemented)
@@ -147,19 +168,23 @@ E16 excludes a hook for the MVP, so a decision is needed first. Both options rep
 | | A. Stub calls the wrapper (recommended) | B. Stub calls the death routine `0x802767F8` / `0x802754E0` |
 | --- | --- | --- |
 | Request | Damage record and three IDs on the stub's own stack frame | State manager, player ID, source ID and current energy |
-| Evidence | Both trials above on NTSC-U. PAL static | Static call sites in the Hypermode logic. T53 saw PAL corruption end in Game Over at positive energy. No standalone trial |
+| Evidence | Two trials per build | Static call sites in the Hypermode logic. T53 saw PAL corruption end in Game Over at positive energy. No standalone trial |
 | Effort (estimate) | 2–3 worker days: about 30 instructions per region, code and mailbox space, patcher, client mailbox, tests, live check per region | About 2 worker days plus a live proof per region |
 | Risk | Medium. Damage scaling, free code and data space, overlap with MP3Update and Disable Deflicker, gate and echo logic | Medium to high. Bypasses the damage routines and their early returns, source ID choice unproven, otherwise as A |
 
 ## Decisions proposed
 
 1. Accept the wrapper call from the player tick (mechanism A) as the incoming mechanism for E30/E32, and decide on an exception to E16 limited to DeathLink.
-2. Repeat the two standalone trials on PAL before a prototype of A is enabled there.
+2. Choose the requested damage with the measured factor of 1.3 in mind, or trace its source before a prototype.
 3. Re-arm on more than the CPlayer pointer, because Continue can reuse it.
 4. Let T55 test the early returns of the player tick and of the damage functions as candidate active-play gates.
 
 ## Test integrity
 
-At 00:33 local time in the NTSC-U session, the assistant's screen-control tool started a second PrimeHack process with the operator's own profile while the test process was stopped at the raised hit. It was identified by its command line and terminated within about a minute. Game saves in that profile kept their earlier timestamps, but startup rewrote several settings files there. Input settings match an earlier copy. For other files no copy from directly before the event exists, so their content change is unverified. The stopped test process kept the same state and log across the event.
+At 00:33 local time in the NTSC-U session, the assistant's screen-control tool started a second PrimeHack process with the operator's own profile while the test process was stopped at the raised hit. It was identified by its command line and terminated within about a minute. Game saves in that profile kept their earlier timestamps, but startup rewrote 11 files there. Five settings files, including the Wii Remote settings, match the copy in the test profiles. The GameCube pad settings, the interface settings and two Wii system files differ from that older copy, and two others were not compared. No copy from directly before the event exists, so a content change there is unverified. The stopped test process kept the same state and log across the event.
+
+The earlier GDB stub attempt listened on all interfaces until its one connection was made. According to the operator, two firewall rules for `dolphin.exe` were created by it at 00:22:50 and set to Allow at 00:22:53. The assistant did not change any firewall rule.
+
+For the PAL standalone session PrimeHack was started from the command line with the test profile, the operator brought its windows to the front, and the process count stayed at one. There was no GDB stub and no listening socket. Timestamps and SHA-256 of all 22 files in the operator's Config folder and of both Wii saves were identical before and after the session.
 
 T54 does not cover NTSC-U corruption, pause, loading, cutscenes or the ending (T55). Client integration still needs request acceptance and deduplication, echo suppression, local-death overlap and E31 ordering. [T50 live verification plan](AP_DEATHLINK_T50.md#live-verification-plan)
