@@ -65,7 +65,7 @@ As of 2026-11-29 · v0.4.1 beta published and verified (T47).
 | T57 | Integrate DeathLink in world and client (E30–E33): opt-in option, sending, receiving through the mailbox, echo and duplicate protection, E31 ordering, and the two-slot cases of the T50 plan on both regions. | open (blocked by T56) | – | – |
 | T58 | Close the T55 gaps once saves exist (E34): Hypermode and corruption death on NTSC-U, Phaaze victory to credits on both regions, the Command Visor, elevators or boss introductions. Corruption on NTSC-U covers timer visibility and Continue and completes the open part of T53. The operator reports that it also needs a story flag. Difficulties other than the tested one, where T56 has not covered them. | open (needs saves) | – | – |
 
-T27, T14, T21, T42, T43, T47, T48, T50 and T51 are complete. T52 is published. T53 is partial and its remaining corruption test is tracked in T55. T54 is done. The DeathLink hook is approved (E33). T55 is next, then T56 and T57. Schedule T44–T46 and T49 separately when their test setups are ready. Run one PrimeHack task at a time.
+T27, T14, T21, T42, T43, T47, T48, T50 and T51 are complete. T52 is published. T53 is partial and its remaining corruption test is tracked in T58. T54 is done. T55 is partial and its open points are tracked in T58. The DeathLink hook, its gates and its request are approved (E33, E34). T56 is next, then T57. T58 waits for suitable saves. Schedule T44–T46 and T49 separately when their test setups are ready. Run one PrimeHack task at a time.
 
 ## Questions for Fable (substitute without access: Opus 5.5, effort xhigh)
 
