@@ -70,6 +70,7 @@ class TestUniversalTracker(unittest.TestCase):
         variants = {
             "default": {},
             "only Space Jump": {"starting_items": ["Space Jump Boots"]},
+            "DeathLink": {"death_link": True},
             "Morph Ball and Space Jump": {"starting_items": ["Morph Ball", "Space Jump Boots"]},
             "tricks": {
                 "trick_level": "intermediate",
@@ -86,7 +87,7 @@ class TestUniversalTracker(unittest.TestCase):
                     tracked = regenerate(original_world.fill_slot_data())
                     world = tracked.worlds[1]
                     for name in ("starting_items", "trick_level", "trick_overrides",
-                                 "start_inventory", "exclude_locations"):
+                                 "start_inventory", "exclude_locations", "death_link"):
                         self.assertEqual(getattr(world.options, name).value,
                                          getattr(original_world.options, name).value)
                     self.assertEqual(world.tricks, original_world.tricks)

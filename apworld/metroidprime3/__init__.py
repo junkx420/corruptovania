@@ -16,7 +16,7 @@ from .data import game as game_data
 from .items import (BASE_ID, FILLER_ITEM_NAME, GAME_NAME, ITEM_OFFSETS, RECORDS, MP3Item, classification,
                     item_name_groups, item_name_to_id, pool_names, starting_names)
 from .locations import LOCATIONS, location_name_groups, location_name_to_id
-from .options import FIXED_STARTING_ITEMS, REMOVABLE_STARTING_ITEMS, MP3Options, resolve_tricks
+from .options import FIXED_STARTING_ITEMS, REMOVABLE_STARTING_ITEMS, MP3Options, death_link_enabled, resolve_tricks
 from .opening import place_opening
 from .output import write_patch_file
 from .patcher.patch_data import CONTAINER_FILE_ENDING
@@ -24,7 +24,8 @@ from .regions import GOAL_EVENT, create_regions, starting_resources
 from .settings import MP3Settings
 
 SLOT_DATA_VERSION = 1
-TRACKER_OPTIONS = ("starting_items", "trick_level", "trick_overrides", "start_inventory", "exclude_locations")
+TRACKER_OPTIONS = ("starting_items", "trick_level", "trick_overrides", "start_inventory", "exclude_locations",
+                   "death_link")
 
 
 def launch_client(*args: str) -> None:
@@ -91,6 +92,7 @@ class MP3World(World):
                 "starting_items": sorted(set(REMOVABLE_STARTING_ITEMS).intersection(
                     slot_data.get("starting_items", REMOVABLE_STARTING_ITEMS))),
                 "trick_overrides": slot_data.get("tricks", {}),
+                "death_link": death_link_enabled(slot_data),
                 **slot_data.get("options", {}),
             }
             for name in TRACKER_OPTIONS:
@@ -103,7 +105,8 @@ class MP3World(World):
         self.tricks = resolve_tricks(self.options.trick_level.value, self.options.trick_overrides.value)
         if not getattr(self.multiworld, "generation_is_fake", False) and all(
                 getattr(self.options, name).value == option.from_any(option.default).value
-                for name, option in self.options_dataclass.type_hints.items()):
+                for name, option in self.options_dataclass.type_hints.items()
+                if name != "death_link"):  # T57: DeathLink must not change the item placement
             # Screw Attack opens two more checks from the starting inventory. Keep it in this player's world.
             self.multiworld.local_early_items[self.player]["Screw Attack"] = 1
 
@@ -144,6 +147,7 @@ class MP3World(World):
             "starting_items": list(self.starting_item_names),  # T31: the slot's choice (E23)
             "starting_resources": starting_resources(self.starting_item_names),
             "tricks": dict(self.tricks),  # Effective trick levels (empty = none)
+            "death_link": bool(self.options.death_link),  # T57, missing in older seeds = off
             "options": {
                 "starting_items": sorted(self.options.starting_items.value),
                 "trick_level": self.options.trick_level.value,

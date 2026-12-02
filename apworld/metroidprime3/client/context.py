@@ -1,5 +1,5 @@
 """Metroid Prime 3 Client: CommonClient + Dolphin, location checks and learning mode (T06), item giving and seed check
-(T07, T18 part 2).
+(T07, T18 part 2), DeathLink (T57).
 
 Start and usage: docs/AP_CLIENT.md.
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
+import time
 import traceback
 from typing import Any
 
@@ -18,7 +19,10 @@ from NetUtils import ClientStatus
 
 from ..items import BASE_ID, GAME_NAME, item_name_to_id
 from ..location_flags import LOCATION_FLAGS
+from ..options import death_link_enabled
+from ..patcher.seed_id import make_seed_id
 from .checks import CheckDetector, LocationTable
+from .deathlink import MAX_POLL_INTERVAL, DeathLink
 from .flag_block import FlagBlockFinder
 from .game import GameState, read_game_state
 from .give import ItemGiver
@@ -125,6 +129,7 @@ class MP3Context(CommonContext):
         self.seed_warning = SeedWarning()
         self._olympus_warned = False
         self.giver = ItemGiver(memory, logger)
+        self.deathlink = DeathLink(memory, logger)
         self.goal = GoalDetector()
         self.goal_detected = False  # end sequence seen in this client session (T17)
         self.slot_data: dict[str, Any] = {}
@@ -150,6 +155,9 @@ class MP3Context(CommonContext):
         if cmd == "Connected":
             self.giver.cancel_refill()
             self.slot_data = args.get("slot_data") or {}
+            self.deathlink.configure(death_link_enabled(self.slot_data), getattr(self, "connected_identity", None))
+            if self.deathlink.enabled:
+                self.set_notify(self._client_status_key)
             version = self.slot_data.get("slot_data_version")
             if version != SUPPORTED_SLOT_DATA_VERSION:
                 logger.warning(f"slot_data_version {version}, this client knows {SUPPORTED_SLOT_DATA_VERSION}.")
@@ -185,6 +193,8 @@ class MP3Context(CommonContext):
 
     def reset_server_state(self) -> None:
         super().reset_server_state()
+        self.tags.discard("DeathLink")  # never announced on a new connection before the game is verified (T57)
+        self.deathlink.server_lost()
         self.giver.cancel_refill()
 
     def _check_slot_data_items(self) -> None:
@@ -308,12 +318,18 @@ class MP3Context(CommonContext):
         if not self.seed_check.result.ok or not self.server_connected:
             self.giver.reset()
             return
+        if self.deathlink.dying:
+            self.giver.reset()  # E31: the loaded save is compared from the start
+            return
+        if self.deathlink.holding:
+            return  # E31: keep the pending tank read-back until the death is decided
         self.giver.step(state, self.counted_items(), self.refill_seed_matches)
 
     def refill_seed_matches(self) -> bool:
         seed = self.seed_check.result
         return (self.server_connected and seed.ok and (seed.seed_name, seed.slot) == self.seed_identity()
-                and self.seed_check.read_found(self.memory) == (None, seed.expected))
+                and self.seed_check.read_found(self.memory) == (None, seed.expected)
+                and self.deathlink.refill_allowed())
 
     def inventory_lines(self) -> list[str]:
         giver = self.giver
@@ -358,6 +374,73 @@ class MP3Context(CommonContext):
         logger.info("Goal sent to the server (CLIENT_GOAL).")
         await self.send_msgs([{"cmd": "StatusUpdate", "status": ClientStatus.CLIENT_GOAL}])
 
+    # ---- DeathLink (T57, docs/AP_DEATHLINK_T57.md) -------------------------------------------------------------- #
+
+    @property
+    def _client_status_key(self) -> str:
+        return f"_read_client_status_{self.team}_{self.slot}"
+
+    def death_link_refusal(self) -> str | None:
+        """Why no death is sent or applied apart from the state of the game."""
+        if not self.server_connected:
+            return "no server connection"
+        if self._client_status_key not in self.stored_data:
+            return "the server has not answered yet"  # a goal from an earlier session is not known yet
+        if (self.goal_detected or self.finished_game
+                or self.stored_data[self._client_status_key] == ClientStatus.CLIENT_GOAL):
+            return "you have already reached your goal"
+        return None
+
+    def on_deathlink(self, data: dict[str, Any]) -> None:
+        """Replaces CommonClient's handler. An exception here would close the server connection."""
+        names = {self.player_names.get(self.slot), self.auth, self.username}
+        info = self.slot_info.get(self.slot)
+        if info is not None:
+            names.add(info.name)
+        timestamp = self.deathlink.receive(data, names, self.death_link_refusal())
+        if timestamp is not None:
+            self.last_death_link = max(timestamp, self.last_death_link)
+
+    async def poll_death_link(self) -> None:
+        if not self.deathlink.enabled:
+            return
+        identity = self.seed_identity()
+        died = self.deathlink.step(make_seed_id(*identity) if identity else None, self.death_link_refusal())
+        if died:
+            await self.send_local_death()
+
+    async def send_local_death(self) -> None:
+        """Like ``send_death``, but the own time stamp is known before the packet can come back. Never repeated."""
+        refusal = self.death_link_refusal()
+        if refusal is not None:
+            logger.info(f"You died. DeathLink not sent: {refusal}.")
+            return
+        timestamp = self.last_death_link = time.time()
+        self.deathlink.sent(timestamp)
+        source = self.player_names.get(self.slot) or self.auth or "Samus"
+        try:
+            await self.send_msgs([{"cmd": "Bounce", "tags": ["DeathLink"],
+                                   "data": {"time": timestamp, "source": source,
+                                            "cause": f"{source} died in Metroid Prime 3."}}])
+        except Exception as exc:  # noqa: BLE001 - connection closed while sending
+            logger.info("You died. DeathLink not sent: the server connection was lost.")
+            logger.debug(f"DeathLink: {exc}")
+        else:
+            logger.info("You died. DeathLink sent.")
+
+    async def sync_death_link_tag(self) -> None:
+        """The tag follows the verification (ROM, seed, hook), not the moment-to-moment state of the game: the server
+        prints every change to all players."""
+        wanted = self.deathlink.ready and self.death_link_refusal() is None
+        if wanted == ("DeathLink" in self.tags):
+            return
+        try:
+            await self.update_death_link(wanted)
+        except Exception as exc:  # noqa: BLE001 - connection closed while sending, the tag is cleared with it
+            logger.debug(f"DeathLink: {exc}")
+        else:
+            logger.info("DeathLink is active." if wanted else "DeathLink is not active.")
+
     # ---- Dolphin loop ------------------------------------------------------------------------------------------ #
 
     def _status(self, message: str, level: int = logging.INFO) -> None:
@@ -381,6 +464,7 @@ class MP3Context(CommonContext):
                      f"learning mode {'on' if self.learning.enabled else 'off'}")
         goal = "sent" if self.finished_game else ("detected, not sent yet" if self.goal_detected else "not reached")
         lines.append(f"Goal ({self.goal.goal_event}): {goal}, end sequence seen {self.goal.detections} time(s)")
+        lines.append(self.deathlink.status())
         return "\n".join(lines)
 
     def _leave_game(self) -> None:
@@ -395,11 +479,20 @@ class MP3Context(CommonContext):
 
     async def poll_once(self) -> float:
         """One poll. Returns the delay until the next one."""
+        started = time.monotonic()
+        delay = await self._poll_once()
+        await self.sync_death_link_tag()
+        if self.deathlink.ready:  # the death sequence must not fall between two polls
+            delay = min(delay, max(MAX_POLL_INTERVAL - (time.monotonic() - started), 0.05))
+        return delay
+
+    async def _poll_once(self) -> float:
         if not self.memory.connected:
             if self._was_ingame or self.dolphin_status.startswith("Connected to Dolphin"):
                 self._status("Lost connection to Dolphin, reconnecting ...", logging.WARNING)
             self._leave_game()
             self.seed_warning.reset_visit()
+            self.deathlink.connection_lost()
             self.game_state = None
             result = self.memory.connect()
             if result.status is not ConnectStatus.CONNECTED:
@@ -410,9 +503,11 @@ class MP3Context(CommonContext):
         try:
             if not self.memory.check_game_id():
                 self._leave_game()
+                self.deathlink.connection_lost()
                 self._status(f"Game ID changed ({self.memory.last_game_id!r}). Disconnected, nothing will be "
                              f"written.", logging.ERROR)
                 return RECONNECT_DELAY
+            await self.poll_death_link()  # also in menus and while loading, and before any item is given (E31)
             state = read_game_state(self.memory)
             self.game_state = state
             await self.send_goal()  # goal detected while offline: report as soon as the server is back
@@ -446,6 +541,7 @@ class MP3Context(CommonContext):
         except ConnectionLost as exc:
             self.memory.disconnect()
             self._leave_game()
+            self.deathlink.connection_lost()
             self._status(f"Lost connection to Dolphin ({exc}). Next attempt in {RECONNECT_DELAY:.0f} s.",
                          logging.WARNING)
             return RECONNECT_DELAY
@@ -453,6 +549,7 @@ class MP3Context(CommonContext):
             # invalid pointer in the middle of loading or similar: drop this poll
             logger.debug(f"Poll dropped: {exc}")
             self._leave_game()
+            self.deathlink.poll_dropped()
             return self.poll_interval
 
     async def poll_checks(self, state: GameState, seed_ok: bool) -> None:
@@ -479,18 +576,22 @@ class MP3Context(CommonContext):
 
     async def dolphin_sync_loop(self) -> None:
         logger.info("Starting Dolphin connection. Status: /dolphin")
-        while not self.exit_event.is_set():
-            try:
-                delay = await self.poll_once()
-            except Exception:  # noqa: BLE001 - the loop must never die
-                logger.error("Unexpected error in the Dolphin loop:\n" + traceback.format_exc())
-                self.memory.disconnect()
-                self._leave_game()
-                delay = RECONNECT_DELAY
-            try:
-                await asyncio.wait_for(self.exit_event.wait(), delay)
-            except asyncio.TimeoutError:
-                pass
+        try:
+            while not self.exit_event.is_set():
+                try:
+                    delay = await self.poll_once()
+                except Exception:  # noqa: BLE001 - the loop must never die
+                    logger.error("Unexpected error in the Dolphin loop:\n" + traceback.format_exc())
+                    self.deathlink.close("the client had an error")
+                    self.memory.disconnect()
+                    self._leave_game()
+                    delay = RECONNECT_DELAY
+                try:
+                    await asyncio.wait_for(self.exit_event.wait(), delay)
+                except asyncio.TimeoutError:
+                    pass
+        finally:
+            self.deathlink.close("the client was closed")  # also if the task is cancelled
         self.learning.flush()
 
 

@@ -6,6 +6,8 @@ import itertools
 import unittest
 from collections import Counter
 
+from Fill import distribute_items_restrictive
+
 from Options import OptionError
 from test.general import gen_steps, setup_multiworld
 from worlds.AutoWorld import call_all
@@ -14,7 +16,8 @@ from worlds.generic.Rules import locality_rules
 from .. import MP3World
 from ..data import tricks as trick_data
 from ..items import FILLER_ITEM_NAME, pool_names, starting_names
-from ..options import (FIXED_STARTING_ITEMS, REMOVABLE_STARTING_ITEMS, TrickOverrides, resolve_tricks)
+from ..options import (FIXED_STARTING_ITEMS, REMOVABLE_STARTING_ITEMS, MP3DeathLink, TrickOverrides,
+                       death_link_enabled, resolve_tricks)
 from ..output import build_patch_data
 from ..patcher import patch_data
 from ..regions import reachable_graph
@@ -148,6 +151,45 @@ class TestTricks(unittest.TestCase):
             state.sweep_for_advancements()
             return len([loc for loc in multiworld.get_reachable_locations(state, 1) if loc.address is not None])
         self.assertGreater(sphere0(make(trick_level="advanced")[0]), sphere0(make()[0]))
+
+
+class TestDeathLink(unittest.TestCase):
+    """T57: Archipelago's DeathLink option, off by default, without influence on the seed."""
+
+    def test_default_off_and_described_as_experimental(self) -> None:
+        self.assertEqual(MP3DeathLink.default, 0)
+        self.assertIn("EXPERIMENTAL", MP3DeathLink.__doc__)
+        self.assertIn("experimental", MP3DeathLink.display_name)
+        multiworld, world = make()
+        self.assertFalse(world.options.death_link)
+        self.assertIs(world.fill_slot_data()["death_link"], False)
+        data = build_patch_data(multiworld, 1)
+        self.assertFalse(data.death_link)
+        self.assertNotIn("death_link", data.to_json())
+
+    def test_enabled(self) -> None:
+        multiworld, world = make(death_link=True)
+        self.assertIs(world.fill_slot_data()["death_link"], True)
+        data = build_patch_data(multiworld, 1)
+        self.assertIs(data.to_json()["death_link"], True)
+        self.assertEqual(patch_data.from_json(data.to_json()), data)
+
+    def test_same_seed_with_and_without(self) -> None:
+        for seed, options in ((1, {}), (7, {"starting_items": ["Morph Ball"]}), (9, {"trick_level": "advanced"})):
+            with self.subTest(seed=seed, options=options):
+                results = []
+                for death_link in (False, True):
+                    multiworld = setup_multiworld(MP3World, seed=seed, options={**options, "death_link": death_link})
+                    distribute_items_restrictive(multiworld)
+                    results.append((
+                        {loc.name: loc.item.name for loc in multiworld.get_locations(1) if loc.item},
+                        dict(multiworld.local_early_items[1]),
+                        build_patch_data(multiworld, 1).pickups,
+                    ))
+                self.assertEqual(results[0], results[1])
+
+    def test_slot_data_of_older_seeds(self) -> None:
+        self.assertFalse(death_link_enabled({"slot_data_version": 1}))
 
 
 if __name__ == "__main__":

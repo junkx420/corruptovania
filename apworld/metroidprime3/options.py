@@ -1,11 +1,12 @@
-"""Options of the Metroid Prime 3 APWorld: Archipelago's standard options plus starting items and tricks (E23, T31)."""
+"""Options of the Metroid Prime 3 APWorld: Archipelago's standard options plus starting items and tricks (E23, T31) and
+DeathLink (E30-E36, T57)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Mapping
+from typing import Any, Mapping
 
-from Options import Choice, OptionDict, OptionError, OptionSet, PerGameCommonOptions
+from Options import Choice, DeathLink, OptionDict, OptionError, OptionSet, PerGameCommonOptions
 from schema import And, Optional, Or, Schema
 
 from .data import tricks as trick_data
@@ -107,8 +108,26 @@ def resolve_tricks(global_level: int, overrides: Mapping[str, str | int]) -> dic
     return result
 
 
+class MP3DeathLink(DeathLink):
+    """EXPERIMENTAL. When you die, everyone in the multiworld who enabled Death Link dies. Of course, the reverse is
+    true too.
+
+    The patch tool builds the needed change into your ISO. Patch tools without DeathLink support refuse the patch file.
+    The client applies a death only while you are in control of Samus in normal play. In every other situation the
+    death is dropped and not made up for later. The final planet Phaaze is excluded in both directions.
+    """
+    display_name = "Death Link (experimental)"
+
+
+def death_link_enabled(slot_data: Mapping[str, Any]) -> bool:
+    """``death_link`` of a slot. Seeds from before T57 have no such key. Everything except true and 1 means off."""
+    value = slot_data.get("death_link", False)
+    return isinstance(value, int) and value == 1
+
+
 @dataclass
 class MP3Options(PerGameCommonOptions):
     starting_items: StartingItems
     trick_level: TrickLevel
     trick_overrides: TrickOverrides
+    death_link: MP3DeathLink
