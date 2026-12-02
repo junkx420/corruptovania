@@ -1,6 +1,6 @@
 # DeathLink hook for PAL and NTSC-U Rev 0 (T56)
 
-**Status: partial.** T56a built the hook and checked it offline. T56b ran it in PrimeHack 1.0.9 on PAL and NTSC-U Rev 0: all 18 regular requests killed, see [T56b results](#t56b-results). **Difficulty 2 was only simulated**, and some checklist points were not run. The sections before the results describe T56a, where "offline" means that nothing had run in an emulator.
+**Status: done for an experimental beta (E36).** T56a built the hook and checked it offline. T56b ran it in PrimeHack 1.0.9 on PAL and NTSC-U Rev 0: all 18 regular requests killed, see [T56b results](#t56b-results). **Difficulty 2 was only simulated.** E36 accepts that for a beta and moves the real check to T58. The checklist points not run move to T57. The sections before the results describe T56a, where "offline" means that nothing had run in an emulator.
 
 The design in the first three sections was fixed before the code was written. Afterwards only the addresses of record and mailbox moved by 32 bytes, to make room for the code. Inputs: [T54](AP_DEATHLINK_T54.md), [T55](AP_DEATHLINK_T55.md), E33 and E34.
 
@@ -269,7 +269,7 @@ Points 5 (rest), 18, the 30 minutes and the Invulnerability request on PAL were 
 | Standing on both regions | **met** |
 | Morph Ball on both regions | **met** |
 | Energy below 6.5 on both regions | **met**, standing at 4.0 and 3.5, in Morph Ball at 4.0 and 3.5 |
-| Difficulty 2 | **not met with a real save.** Simulated on both regions, standing and in Morph Ball, 4 of 4 requests killed. The project lead decides whether this is enough. |
+| Difficulty 2 | **not met with a real save.** Simulated on both regions, standing and in Morph Ball, 4 of 4 requests killed. Accepted for an experimental beta in E36. This is not a measurement on a real save. The real check is part of T58. |
 
 ### Findings for T57
 
@@ -294,8 +294,8 @@ Every start used the command line with `-u` on a T56b copy. The process list sho
 
 ## Open points
 
-- A real difficulty 2 save. Whether the simulated result is enough for E34 is a decision of the project lead.
-- The checklist points marked *not checked* in the [T56b results](#t56b-results).
+- A real difficulty 2 save (T58, E36).
+- The checklist points marked *not checked* in the [T56b results](#t56b-results), now part of the live checks of T57 (E36).
 - T57 has to implement rules 1 to 11, in particular the rollback handling of rule 9.
 - H3 and H6 can delay a request in situations T55 did not visit. `gate_fail` shows which gate it is.
 - `RM3J01` has no hook. A DeathLink seed stops with an error there.
