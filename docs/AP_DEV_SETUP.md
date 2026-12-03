@@ -19,6 +19,7 @@ Contents:
 7. Supported game version (with evidence in the code)
 8. Failed steps and error messages
 9. Pitfalls and notes for the next tasks
+10. Rebuilding the environment on a new Windows machine (uv, 2026-12)
 
 Conventions:
 
@@ -457,3 +458,56 @@ cannot be selected. Solution: bind the pointer to the mouse (`Cursor X±/Y±`, s
 - **T05 (patch path):** the patcher gets the seed only as a `--layout` string (Gollop's permalink format), not as
   JSON (`game_exporter.py:224-255`). For AP placeholder items either this format or the patcher has to be extended.
 - **An NTSC-U ISO (`RM3E01`) is needed** to test MP3Update/Deflicker and the actual MVP target version.
+
+## 10. Rebuilding the environment on a new Windows machine (uv, 2026-12)
+
+As of 2026-12-03. The project moved from the T01 machine (partly Linux) to a Windows 11 machine. Sections 1–3
+still describe the original setup; this section records what had to change. `PROJECT` is the folder that holds
+`corruptovania/`, `Archipelago/` (0.6.8 checkout) and `Prime3AP/`.
+
+**What broke in the move**
+
+- `PROJECT\Archipelago\worlds\metroidprime3` arrived as an 87-byte text file holding the old Linux link target, not
+  as a link. Archipelago then sees no MP3 world.
+- Both venvs (`corruptovania\venv`, `Archipelago\.venv`) pointed at a Python 3.12 installation that no longer exists.
+
+**Fix**
+
+1. Replace the text file with a directory junction (no admin rights needed). Check the file content first:
+   ```powershell
+   Remove-Item PROJECT\Archipelago\worlds\metroidprime3
+   New-Item -ItemType Junction -Path PROJECT\Archipelago\worlds\metroidprime3 -Target PROJECT\corruptovania\apworld\metroidprime3
+   ```
+2. Install Python 3.12 with [uv](https://docs.astral.sh/uv/) instead of the python.org installer. If the shell runs
+   inside a packaged (MSIX) app, writes to `AppData` may be redirected; set `UV_PYTHON_INSTALL_DIR` and
+   `UV_TOOL_DIR` to folders outside `AppData` before running uv. Tested with CPython 3.12.16.
+   ```bash
+   uv python install 3.12
+   ```
+3. Archipelago venv (`--seed` adds pip, which `ModuleUpdate.py` needs):
+   ```bash
+   cd PROJECT/Archipelago
+   uv venv --seed -p 3.12 .venv
+   .venv/Scripts/python.exe ModuleUpdate.py --yes < /dev/null
+   .venv/Scripts/python.exe -m pip install -r ci-requirements.txt -r worlds/metroidprime3/requirements.txt pytest-xdist
+   ```
+4. Corruptovania venv (same three install commands as section 2, then the tool-test extras):
+   ```bash
+   cd PROJECT/corruptovania
+   uv venv --seed -p 3.12 venv
+   venv/Scripts/python.exe -m pip install --upgrade -r requirements-setuptools.txt
+   venv/Scripts/python.exe -m pip install -e ".[gui]" -c requirements.txt
+   venv/Scripts/python.exe -m pip install -r requirements.txt pytest pytest-asyncio
+   ```
+   The editable install prints a long `BuildBackendWarning` with `TypeError: 'NoneType' object is not callable`
+   from `build_py`. It is harmless: `python -m randovania --version` works afterwards.
+5. The .NET 8 SDK (section 3) is only needed to rebuild the patcher. The release and the APWorld use the published
+   tools ZIP.
+
+**Baseline after the move (2026-12-03, commit `66d9db7c5`)**
+
+| Check | Result |
+|---|---|
+| APWorld + `test/general`, `AP_TEST_WORLDS=metroidprime3`, `-n 8` | 1241 passed, 126 skipped (game files not set, extended fill and mutation tests opt-in). T57a recorded 1237 passed and 126 skipped for the same commit; the 4 extra tests were not traced to a file |
+| `apworld/tools` (corruptovania venv) | 249 passed, 12 skipped (extracted ISOs not set) |
+| Solo seed, default options, `--seed 11` | `.archipelago`, one `.apmp3` and the spoiler, no errors |
