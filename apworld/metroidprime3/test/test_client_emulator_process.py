@@ -5,8 +5,11 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import types
 import unittest
+import weakref
 
 from ..client import emulator_process as ep
 from ..client.memory import MEM1_START, PRIMEHACK_WORKAROUND, ConnectStatus, DolphinMemory
@@ -121,7 +124,7 @@ class TestChooseEmulator(unittest.TestCase):
         names = ep.list_process_names()
         if sys.platform == "win32":
             self.assertIsInstance(names, list)
-            self.assertTrue(names)
+            self.assertIn(os.path.basename(sys.executable).lower(), [name.lower() for name in names])
         else:
             self.assertIsNone(names)
 
@@ -157,7 +160,35 @@ class TestDolphinMemoryProcessName(unittest.TestCase):
         result = run(memory, dme, state, ["PrimeHack.exe"], emulating=set())
         self.assertIs(result.status, ConnectStatus.NO_GAME)
         self.assertIn("PrimeHack.exe", result.message)
+        self.assertIn("same rights", result.message)  # hook refused for an elevated emulator looks the same
         self.assertIs(run(memory, dme, state, ["PrimeHack.exe"]).status, ConnectStatus.CONNECTED)
+
+    def test_both_emulators_running(self) -> None:
+        memory, dme, env, state = make([])
+        result = run(memory, dme, state, ["PrimeHack.exe", "Dolphin.exe"])
+        self.assertIs(result.status, ConnectStatus.CONNECTED)
+        self.assertEqual(dme.hooked_to, "Dolphin.exe")
+        self.assertEqual(env, {})
+        memory.disconnect()
+        result = run(memory, dme, state, ["PrimeHack.exe", "Dolphin.exe"], emulating={"PrimeHack.exe"})
+        self.assertIs(result.status, ConnectStatus.NO_GAME)  # DME takes Dolphin.exe, which emulates nothing
+
+    def test_name_is_fixed_per_dme_not_per_instance(self) -> None:
+        memory, dme, env, state = make([])
+        self.assertIs(run(memory, dme, state, ["Dolphin.exe"]).status, ConnectStatus.CONNECTED)
+        memory.disconnect()
+        second =DolphinMemory(dme=dme, process_lister=lambda: list(state[0]), environ=env, windows=True)
+        state[0] = dme.processes = ["PrimeHack.exe"]
+        dme.emulating = {"PrimeHack.exe"}
+        result = second.connect()
+        self.assertIs(result.status, ConnectStatus.NO_DOLPHIN)
+        self.assertEqual(env, {})  # no variable that DME would ignore anyway
+        self.assertIn("looks for Dolphin.exe", result.message)
+        self.assertIn("start it again", result.message)
+
+    def test_dme_module_is_a_weak_key(self) -> None:
+        module = types.ModuleType("fake_dme")
+        weakref.ref(module)  # the real DME is a module; it must be usable as a weak key
 
     def test_emulator_switched_after_the_name_was_fixed(self) -> None:
         memory, dme, env, state = make([])

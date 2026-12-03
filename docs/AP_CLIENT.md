@@ -54,7 +54,9 @@ So on Windows the client (`client/emulator_process.py`, `DolphinMemory._hook`):
 2. leaves the variable unset when one of DME's own names runs (Dolphin behaves exactly as before), sets it to
    `PrimeHack.exe` (in the spelling Windows reports) when only PrimeHack runs, and never changes a value the player set;
 3. names the emulator in the status line: *Connected to Dolphin, game RM3P01 detected. (Emulator: PrimeHack.exe)*,
-   or *... no game is being emulated ... (Emulator: PrimeHack.exe)* while PrimeHack runs without a game.
+   or *... no game is being emulated ... (Emulator: PrimeHack.exe)* while PrimeHack runs without a game. DME reports
+   the same when it may not open the emulator (emulator run as administrator, client not), so that message also asks
+   to run both with the same rights.
 
 If the player switches from Dolphin to PrimeHack (or back) while the client runs, the name is already fixed; the status
 says which executable runs, which one the client looks for, and to restart the client. Off Windows, and when the
@@ -494,8 +496,9 @@ again, sent once), wrong seed → nothing, detected offline → sent after recon
 
 `test_client_emulator_process.py` (T59): emulator choice (Dolphin names first, PrimeHack sets the variable, spelling
 kept, the player's value kept), DME's matching rule, and `DolphinMemory` with a fake DME that reads the variable once:
-no hook before an emulator runs, PrimeHack hooked, Dolphin unchanged, PrimeHack without a game, emulator switched after
-the name was fixed, process list unavailable or failing, not Windows.
+no hook before an emulator runs, PrimeHack hooked, Dolphin unchanged, both running (Dolphin wins), PrimeHack without a
+game, emulator switched after the name was fixed, a second `DolphinMemory` on the same DME (the name is recorded per
+DME module, since DME fixes it per process), process list unavailable or failing, not Windows.
 
 `test_client_seed_warning.py` (T26): correct world and inventory requirements for each seed, private core scouting and
 recipient filtering, ammo amount versus capacity, one warning per visit, and `/seedwarn on|off`.
