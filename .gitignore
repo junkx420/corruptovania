@@ -91,3 +91,7 @@ exported_videos/*
 /*.log
 /*.txt
 !requirements*.txt
+
+# .NET build output of the MP3Randomizer patcher (T61)
+tools/prime3_patcher/**/bin/
+tools/prime3_patcher/**/obj/
