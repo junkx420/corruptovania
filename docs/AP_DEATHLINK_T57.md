@@ -218,7 +218,7 @@ PrimeHack 1.0.9 on PAL `RM3P01` with Deflicker, ISOs built with `open_patch.make
 | 10 | pass | Energy Tank and peer death in the same instant: death applied, tank held. After Continue: tank written `0/0 -> 1/1`, one refill 99 -> 199, operator saw 199. |
 | 11–16 | not run | Point 11 needs a save with Hypermode. 12 to 16 were not run (E37). |
 
-**Setup finding (new T59).** `dolphin-memory-engine` 1.3.1 looks only for `Dolphin.exe`, `DolphinQt2.exe` and `DolphinWx.exe`. PrimeHack 1.0.9 as downloaded on this machine is `PrimeHack.exe`, so the client reported *Dolphin/PrimeHack not found* until a copy of the emulator folder with the executable renamed to `Dolphin.exe` was used. Players with that file name hit the same problem; the player guide does not mention it.
+**Setup finding (new T59).** `dolphin-memory-engine` 1.3.1 looks only for `Dolphin.exe`, `DolphinQt2.exe` and `DolphinWx.exe`. PrimeHack 1.0.9 as downloaded on this machine is `PrimeHack.exe`, so the client reported *Dolphin/PrimeHack not found* until a copy of the emulator folder with the executable renamed to `Dolphin.exe` was used. Players with that file name hit the same problem; the player guide does not mention it. **Resolved in T59:** the client now sets DME's `DME_DOLPHIN_PROCESS_NAME` for `PrimeHack.exe` before its first hook ([AP_CLIENT.md section 1.1](AP_CLIENT.md#11-finding-the-emulator-t59)); not yet checked live.
 
 ## Open decisions
 
