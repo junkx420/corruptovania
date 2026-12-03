@@ -200,6 +200,26 @@ One emulator at a time, copies of the T56b profiles, ISOs built by Open Patch fr
 
 **Still T58:** Phaaze to the credits, NTSC-U Hypermode and corruption, the Command Visor, difficulty 2 on a real save.
 
+## T57b results (PAL, 2026-12-03)
+
+PrimeHack 1.0.9 on PAL `RM3P01` with Deflicker, ISOs built with `open_patch.make_iso` from a seed with Samus (MP3) and Finder (ChecksFinder), local Archipelago 0.6.8 server at `127.0.0.1`, peer [deathlink_peer.py](../apworld/tools/live/deathlink_peer.py) with the DeathLink tag, a copy of the operator's emulator profile, packaged-style client from the development checkout. The operator played; every in-game observation below was confirmed by the operator. NTSC-U was not run. The operator closed the live session after point 10 (E37).
+
+| # | Result | Evidence |
+| --- | --- | --- |
+| 1 | pass | No tag without a game. Tag set once when the executable was verified, removed once when the operator reopened the ISO, set again once. Loading a savestate and entering play changed nothing. |
+| 2 | pass | Standing and Morph Ball deaths: each one `Bounced` at the peer, Game Over, Continue, the next death sent again. |
+| 3 | pass | Peer death applied 0.6 s after receipt, red Game Over, Continue, control, no echo. |
+| 4 | pass | Dropped with the right reason in pause, map, scan text (*paused, loading or showing a text*), cockpit (*not in control of Samus*), ship flight cutscene (*a cutscene is running*), title menu after a reset and loading a save (*no player in the game*). Nothing happened after leaving each state. A reset changed no tag. |
+| 5 | pass | Two peer deaths 0.3 s apart: one applied, the second dropped (*another DeathLink is still being applied*). Local death 1.5 s before a peer death: one send, the peer death dropped (*Samus is already dying*). The opposite order was not hit live. |
+| 6 | pass, one open finding | Savestate with a pending request made with the T56b mailbox probe `hold` (client stopped). Loaded from normal play with a 2 ms read-only watch: the request refired at once (E35), the client detected the rollback, sent nothing and cleared `request_id` within 0.1 s. **Finding:** loaded during a Game Over, the same savestate did not refire; the cause was not captured. No echo in either case. |
+| 7 | pass | Dying savestate (saved 0.3 s after an applied death) loaded from play: Game Over, nothing sent. Living savestate: nothing sent. |
+| 8 | partly | ISO without the hook: *DeathLink is off*, once, no tag, a peer death never reached the client. Not live: loading that ISO's savestate inside a hook session and back. |
+| 9 | partly | A client request is open for about one frame in normal play, so server loss or client exit with an open request cannot be triggered by hand (covered by the offline server run). Server stopped and restarted in play: no send, automatic reconnect, tag set once. |
+| 10 | pass | Energy Tank and peer death in the same instant: death applied, tank held. After Continue: tank written `0/0 -> 1/1`, one refill 99 -> 199, operator saw 199. |
+| 11–16 | not run | Point 11 needs a save with Hypermode. 12 to 16 were not run (E37). |
+
+**Setup finding (new T59).** `dolphin-memory-engine` 1.3.1 looks only for `Dolphin.exe`, `DolphinQt2.exe` and `DolphinWx.exe`. PrimeHack 1.0.9 as downloaded on this machine is `PrimeHack.exe`, so the client reported *Dolphin/PrimeHack not found* until a copy of the emulator folder with the executable renamed to `Dolphin.exe` was used. Players with that file name hit the same problem; the player guide does not mention it.
+
 ## Open decisions
 
 1. Minimum world version and release number for the guide and the YAML (placeholder 0.5.0).

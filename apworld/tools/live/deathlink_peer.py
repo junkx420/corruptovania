@@ -4,7 +4,8 @@ Run it with the Python of an Archipelago checkout (it needs ``websockets``) agai
 
     python deathlink_peer.py --name Finder --game ChecksFinder --log peer.log
 
-Commands on stdin: ``d [cause]`` sends one DeathLink death, ``dd`` sends two 0.3 s apart, ``q`` quits.
+Commands on stdin: ``d [cause]`` sends one DeathLink death, ``dd`` sends two 0.3 s apart, ``c <location id>`` checks
+one location of the peer's slot (to deliver an item to another slot), ``q`` quits.
 Every received DeathLink bounce is printed and logged with a timestamp. Own bounces are marked ``own``.
 """
 
@@ -88,10 +89,14 @@ class Peer:
                 await self.send_death(socket, f"{self.name} test double 1")
                 await asyncio.sleep(0.3)
                 await self.send_death(socket, f"{self.name} test double 2")
+            elif line.startswith("c ") and line[2:].strip().isdigit():
+                location = int(line[2:].strip())
+                await socket.send(json.dumps([{"cmd": "LocationChecks", "locations": [location]}]))
+                self.log(f"SENT location check {location}")
             elif line.startswith("d"):
                 await self.send_death(socket, line[1:].strip() or f"{self.name} test death")
             elif line:
-                self.log(f"unknown command {line!r} (d [cause], dd, q)")
+                self.log(f"unknown command {line!r} (d [cause], dd, c <location id>, q)")
 
 
 async def run(args: argparse.Namespace) -> None:
