@@ -24,6 +24,8 @@ from .regions import GOAL_EVENT, create_regions, starting_resources
 from .settings import MP3Settings
 
 SLOT_DATA_VERSION = 1
+# Options that must not change the item placement (T57 DeathLink, T61 pickup colors).
+PLACEMENT_NEUTRAL_OPTIONS = frozenset({"death_link", "colored_archipelago_items"})
 TRACKER_OPTIONS = ("starting_items", "trick_level", "trick_overrides", "start_inventory", "exclude_locations",
                    "death_link")
 
@@ -106,7 +108,7 @@ class MP3World(World):
         if not getattr(self.multiworld, "generation_is_fake", False) and all(
                 getattr(self.options, name).value == option.from_any(option.default).value
                 for name, option in self.options_dataclass.type_hints.items()
-                if name != "death_link"):  # T57: DeathLink must not change the item placement
+                if name not in PLACEMENT_NEUTRAL_OPTIONS):
             # Screw Attack opens two more checks from the starting inventory. Keep it in this player's world.
             self.multiworld.local_early_items[self.player]["Screw Attack"] = 1
 

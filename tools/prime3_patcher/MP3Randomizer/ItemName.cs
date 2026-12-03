@@ -58,5 +58,9 @@ public enum ItemName
 	EmeraldTranslator,
 	CobaltTranslator,
 	// Archipelago: neutral placeholder for an item that belongs to another world. Gives nothing locally.
-	APItem
+	APItem,
+	// T61 (SPEC E38): APItem with a recolored model per Archipelago item classification.
+	APItemProgression,
+	APItemUseful,
+	APItemFiller
 }

@@ -816,6 +816,9 @@ public class Item
 			item.conversion_end_ids = new ushort[0];
 			break;
 		case ItemName.APItem:
+		case ItemName.APItemProgression:
+		case ItemName.APItemUseful:
+		case ItemName.APItemFiller:
 			// Archipelago placeholder (SPEC E10, E14): no inventory item, amount/capacity 0/0.
 			// Visuals reuse the static Energy Cell model (CMDL), no scan, the expansion jingle and
 			// a dedicated HUD text ("Archipelago-Item", STRG AP_ITEM_MEMO_ID).
@@ -823,7 +826,10 @@ public class Item
 			item.capacity = new byte[4];
 			item.percent = new byte[4];
 			item.amount = new byte[4];
-			item.model = new byte[8] { 49, 239, 21, 81, 175, 13, 48, 216 };
+			// T61: the tier variants show a recolored copy of the same model (ApItemModels, SPEC E38).
+			item.model = Conversion.u64_to_8b(ApItemModels.tier_of(mp3_item_name) is ApItemModels.Tier tier
+				? ApItemModels.model_id(tier)
+				: ApItemModels.SOURCE_MODEL_ID);
 			item.pickup_effect = new byte[8] { 107, 203, 186, 121, 44, 234, 67, 50 };
 			item.character = new byte[8] { 255, 255, 255, 255, 255, 255, 255, 255 };
 			item.default_animation = new byte[4] { 255, 255, 255, 255 };

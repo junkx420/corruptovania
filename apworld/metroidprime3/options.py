@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from Options import Choice, DeathLink, OptionDict, OptionError, OptionSet, PerGameCommonOptions
+from Options import Choice, DeathLink, OptionDict, OptionError, OptionSet, PerGameCommonOptions, Toggle
 from schema import And, Optional, Or, Schema
 
 from .data import tricks as trick_data
@@ -119,6 +119,16 @@ class MP3DeathLink(DeathLink):
     display_name = "Death Link (experimental)"
 
 
+class ColoredArchipelagoItems(Toggle):
+    """EXPERIMENTAL. Pickups that hold an item of another world show its importance by color: vivid violet for
+    progression items, grayish with a little color for useful items, gray for filler and traps. Off: all of them look
+    the same. Your own items always show their real model.
+
+    Cosmetic only. Patch tools older than this option refuse the patch file.
+    """
+    display_name = "Colored Archipelago Items (experimental)"
+
+
 def death_link_enabled(slot_data: Mapping[str, Any]) -> bool:
     """``death_link`` of a slot. Seeds from before T57 have no such key. Everything except true and 1 means off."""
     value = slot_data.get("death_link", False)
@@ -131,3 +141,4 @@ class MP3Options(PerGameCommonOptions):
     trick_level: TrickLevel
     trick_overrides: TrickOverrides
     death_link: MP3DeathLink
+    colored_archipelago_items: ColoredArchipelagoItems

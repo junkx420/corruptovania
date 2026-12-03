@@ -114,7 +114,7 @@ One data set per MP3 slot. `generate_output` (T05b, `output.py`) creates it with
 | `slot` | yes | slot number (integer ≥ 1) |
 | `player_name` | yes | player name of the slot (information/output only) |
 | `seed_id` | no | 32 hex digits (16 bytes). **Must** be `make_seed_id(seed_name, slot)` (otherwise error); if missing, it is computed from that |
-| `pickups` | yes | exactly the keys `"1"` … `"99"` (pickup index = AP location ID − base, SPEC E13). Value = name of the **displayed** item: own item → its item name (as in `data/items.py`, e.g. `"Progressive Beam"`, `"Energy Cell 3"`), item of another world → `"Archipelago Item"` (letter `A`, T16) |
+| `pickups` | yes | exactly the keys `"1"` … `"99"` (pickup index = AP location ID − base, SPEC E13). Value = name of the **displayed** item: own item → its item name (as in `data/items.py`, e.g. `"Progressive Beam"`, `"Energy Cell 3"`), item of another world → `"Archipelago Item"` (letter `A`, T16), or with the YAML option `colored_archipelago_items` (T61, E38) `"Archipelago Item (Progression)"` / `"(Useful)"` / `"(Filler)"` (letters `E` / `F` / `G`, recolored model, [T61](AP_ITEM_MODELS_T61.md)) |
 | `starting_items` | no | starting inventory in patcher format `custom <43 hex digits>`. Default = starter preset (see below) |
 | `starting_location` | no | starting location `custom <world asset ID> <room asset ID>` (hex). Default = G.F.S. Valhalla, Docking Bay 5 |
 | `_…` | no | keys starting with `_` are comments and are ignored. All other unknown keys → error |
@@ -225,7 +225,7 @@ The tool reads the `.apmp3` with the standard library only (`patch_data.read_con
 `game` is not MP3, `player` does not match `slot`, one of the two files is missing or the patch data is invalid.
 Content of the pickups (SPEC E14): own item at an own location → real item name; item of another world (also of another
 MP3 slot or of an item link group) → `Archipelago Item`. An own item that the patcher cannot show
-(only conceivable via plando of a starting item such as Power Beam) also becomes `Archipelago Item`, with a warning.
+(only conceivable via plando of a starting item such as Power Beam) also becomes `Archipelago Item`, with a warning. With `colored_archipelago_items` the placeholder name follows the placed item's classification (T61).
 
 **Why `APPatch` and not `APProcedurePatch`:** `APProcedurePatch` applies byte procedures in memory to the
 source file (`get_source_data` reads it in completely). That does not fit a 4.7 GB ISO with external tools (nodtool,

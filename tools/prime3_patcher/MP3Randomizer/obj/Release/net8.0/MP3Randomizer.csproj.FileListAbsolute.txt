@@ -1,0 +1,13 @@
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\bin\Release\net8.0\MP3Randomizer.exe
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\bin\Release\net8.0\MP3Randomizer.deps.json
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\bin\Release\net8.0\MP3Randomizer.runtimeconfig.json
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\bin\Release\net8.0\MP3Randomizer.dll
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\bin\Release\net8.0\MP3Randomizer.pdb
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\MP3Randomizer.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\MP3Randomizer.csproj.CoreCompileInputs.cache
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\MP3Randomizer.sourcelink.json
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\MP3Randomizer.dll
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\refint\MP3Randomizer.dll
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\MP3Randomizer.pdb
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\MP3Randomizer.genruntimeconfig.cache
+C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\.claude\worktrees\ap-item-models-7d1644\tools\prime3_patcher\MP3Randomizer\obj\Release\net8.0\ref\MP3Randomizer.dll
