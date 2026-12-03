@@ -1172,6 +1172,60 @@ class Rollback(DeathLinkCase):
         self.assertEqual(self.game.hits, hits)
         self.assertTrue(self.ctx.deathlink.armed)
 
+    async def test_pending_savestate_loaded_during_game_over(self) -> None:
+        """T57b point 6 finding (T60): a savestate made with the probe's ``hold`` (foreign ID, paused emulator, client
+        stopped), loaded while the Game Over of a local death is shown. The load replaces the whole game, so the Game
+        Over cannot matter to the hook. Whether the request refires depends only on who runs first after the load:
+        the hook (emulator running, first frame counted) or the client's poll (emulator paused at the load, or the
+        count restarted by a time base gap). Both outcomes are safe: nothing is sent, the line ends clear, and the
+        next own death is sent again."""
+        await self.start()
+        self.game.mode = "stopped"
+        self.game.set_mailbox(CHECK, 4711 ^ hook.MAILBOX_MAGIC)
+        self.game.set_mailbox(FRAME, self.game.frame)
+        self.game.set_mailbox(ID, 4711)
+        state = self.game.savestate()
+        for offset in (ID, CHECK, FRAME):  # the probe withdraws before the client polls again
+            self.game.set_mailbox(offset, 0)
+        self.game.mode = "play"
+        await self.poll(3)
+        self.assertTrue(self.ctx.deathlink.armed)
+        sent = 0
+        for case in ("running", "paused", "time base gap"):
+            with self.subTest(case=case):
+                self.game.hits = 0
+                self.game.kill()
+                await self.over()
+                sent += 1
+                self.assertEqual(len(self.deaths), sent)  # the death before the load is a real one
+                self.assertIsNotNone(self.ctx.deathlink.dead)
+                self.game.load_savestate(state)
+                if case == "running":
+                    self.game.mode = "play"
+                    await self.poll(frames=5)  # the hook takes the restored request at the first frame
+                    self.assertEqual(self.game.hits, 1)
+                    self.assertEqual(self.game.outcome, (4711, hook.RESULT_DEAD))
+                    await self.over()
+                elif case == "paused":
+                    await self.poll(frames=0)  # Dolphin keeps its pause through a load: the client polls first
+                    self.assert_quiet()
+                    self.game.mode = "play"
+                    await self.poll(6)
+                    self.assertEqual(self.game.hits, 0)
+                    self.assertEqual(self.game.outcome[0], 0)
+                else:
+                    self.game.mode = "play"
+                    self.game.cpu.time_base += deathlink.TIME_BASE  # more than 0.25 s: H10 restarts the count
+                    await self.poll(frames=10)  # the client polls before 30 new gated frames
+                    self.assert_quiet()
+                    await self.poll(6)
+                    self.assertEqual(self.game.hits, 0)
+                self.assert_quiet()
+                self.assertEqual(len(self.deaths), sent)  # E35: the restored request is never sent
+                if self.game.mode == "gameover":
+                    await self.revive()
+                self.assertTrue(self.ctx.deathlink.armed)
+
     async def test_pending_savestate_of_the_still_open_request(self) -> None:
         await self.start()
         before = self.game.savestate()
