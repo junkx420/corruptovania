@@ -14,8 +14,12 @@ Rules:
 from __future__ import annotations
 
 import enum
+import os
 import struct
 from dataclasses import dataclass
+from typing import Any, Callable, MutableMapping
+
+from . import emulator_process
 
 from .versions import VERSIONS, GameVersion
 
@@ -57,15 +61,17 @@ class ConnectStatus(enum.Enum):
 class ConnectResult:
     status: ConnectStatus
     game_id: bytes = b""
+    note: str = ""  # backend detail for the player (T59: which emulator, why it was not found)
 
     @property
     def message(self) -> str:
+        suffix = f" {self.note}" if self.note else ""
         if self.status is ConnectStatus.CONNECTED:
-            return f"Connected to Dolphin, game {self.game_id.decode()} detected."
+            return f"Connected to Dolphin, game {self.game_id.decode()} detected.{suffix}"
         if self.status is ConnectStatus.NO_DOLPHIN:
-            return "Dolphin/PrimeHack not found. Please start the emulator."
+            return f"Dolphin/PrimeHack not found. Please start the emulator.{suffix}"
         if self.status is ConnectStatus.NO_GAME:
-            return "Dolphin is running, but no game is being emulated. Please start the patched MP3 ISO."
+            return f"Dolphin is running, but no game is being emulated. Please start the patched MP3 ISO.{suffix}"
         shown = self.game_id.decode("ascii", "replace") if self.game_id else "?"
         return (f"Wrong game in Dolphin: game ID {shown!r}, expected RM3P01 (PAL) or RM3E01 (NTSC-U). "
                 "The client reads and writes nothing.")
@@ -101,6 +107,17 @@ class MemoryAccess:
     def _write(self, address: int, data: bytes) -> None:
         raise NotImplementedError
 
+    def _emulator_running(self) -> bool:
+        """Not hooked, but the emulator the backend looks for runs (T59): nothing is emulated yet."""
+        return False
+
+    def _not_found_note(self) -> str:
+        """Extra text for the player when no emulator was hooked (T59)."""
+        return ""
+
+    def _connected_note(self) -> str:
+        return ""
+
     # ---- connection -------------------------------------------------------------------------------------------- #
 
     @property
@@ -126,7 +143,9 @@ class MemoryAccess:
             if not self._is_hooked():
                 self._hook()
             if not self._is_hooked():
-                return ConnectResult(ConnectStatus.NO_DOLPHIN)
+                if self._safe_call(self._emulator_running):
+                    return ConnectResult(ConnectStatus.NO_GAME, note=self._safe_call(self._connected_note))
+                return ConnectResult(ConnectStatus.NO_DOLPHIN, note=self._safe_call(self._not_found_note))
             game_id = bytes(self._read(GAME_ID_ADDRESS, GAME_ID_SIZE))
         except Exception:  # noqa: BLE001 - dme raises RuntimeError when nothing is emulated
             self._safe_unhook()
@@ -139,7 +158,14 @@ class MemoryAccess:
             self._safe_unhook()
             return ConnectResult(ConnectStatus.WRONG_GAME, game_id)
         self.verified = True
-        return ConnectResult(ConnectStatus.CONNECTED, game_id)
+        return ConnectResult(ConnectStatus.CONNECTED, game_id, note=self._safe_call(self._connected_note))
+
+    @staticmethod
+    def _safe_call(func: Callable[[], Any]) -> Any:
+        try:
+            return func()
+        except Exception:  # noqa: BLE001 - a hint must never break the connection logic
+            return ""
 
     def disconnect(self) -> None:
         self.verified = False
@@ -216,21 +242,82 @@ class MemoryAccess:
             pos += n
 
 
-class DolphinMemory(MemoryAccess):
-    """Real access through ``dolphin-memory-engine`` (Dolphin and PrimeHack)."""
+PRIMEHACK_WORKAROUND = (
+    "If you use PrimeHack: rename PrimeHack.exe to Dolphin.exe in its folder (or set the environment variable "
+    "DME_DOLPHIN_PROCESS_NAME=PrimeHack.exe) and restart the client.")
 
-    def __init__(self) -> None:
+
+class DolphinMemory(MemoryAccess):
+    """Real access through ``dolphin-memory-engine`` (Dolphin and PrimeHack).
+
+    T59: DME only knows Dolphin's executable names and reads ``DME_DOLPHIN_PROCESS_NAME`` once, at its first hook. On
+    Windows the client therefore waits with the first hook until an emulator runs and sets the variable for
+    ``PrimeHack.exe`` (``emulator_process``). Off Windows, or when the process list is unavailable, it hooks as before.
+    """
+
+    def __init__(self, *, dme=None, process_lister: Callable[[], list[str] | None] | None = None,
+                 environ: MutableMapping[str, str] | None = None, windows: bool | None = None) -> None:
         super().__init__()
-        try:
-            import dolphin_memory_engine
-        except ImportError as exc:  # pragma: no cover - only without the dependency
-            raise ImportError(
-                "The package 'dolphin-memory-engine' is missing. Install it with: "
-                "python -m pip install \"dolphin-memory-engine>=1.3.0\"") from exc
-        self._dme = dolphin_memory_engine
+        if dme is None:
+            try:
+                import dolphin_memory_engine as dme
+            except ImportError as exc:  # pragma: no cover - only without the dependency
+                raise ImportError(
+                    "The package 'dolphin-memory-engine' is missing. Install it with: "
+                    "python -m pip install \"dolphin-memory-engine>=1.3.0\"") from exc
+        self._dme = dme
+        self._list_processes = process_lister or emulator_process.list_process_names
+        self._environ = os.environ if environ is None else environ
+        self._windows = (os.name == "nt") if windows is None else windows
+        self.process_name: str | None = None  # the executable DME looks for, fixed at the first hook (T59)
+        self._name_fixed = False
 
     def _hook(self) -> None:
+        if self._windows and not self._name_fixed:
+            processes = self._list_processes()
+            if processes is not None:
+                choice = emulator_process.choose_emulator(
+                    processes, self._environ.get(emulator_process.DME_NAME_VARIABLE))
+                if choice.name is None:
+                    return  # no emulator yet: keep DME's one-time name choice for later
+                emulator_process.apply_choice(choice, self._environ)
+                self.process_name = choice.name
+        self._name_fixed = True
         self._dme.hook()
+
+    def _running_emulators(self) -> tuple[list[str], str | None] | None:
+        if not self._windows:
+            return None
+        processes = self._list_processes()
+        if processes is None:
+            return None
+        return emulator_process.emulators_in(processes), self._environ.get(emulator_process.DME_NAME_VARIABLE)
+
+    def _emulator_running(self) -> bool:
+        listed = self._running_emulators()
+        if listed is None or not self._name_fixed:
+            return False
+        running, variable = listed
+        return any(emulator_process.dme_finds(name, variable) for name in running)
+
+    def _not_found_note(self) -> str:
+        if not self._windows:
+            return ""
+        listed = self._running_emulators()
+        if listed is None:
+            return PRIMEHACK_WORKAROUND
+        running, variable = listed
+        if not running or not self._name_fixed:
+            return ""
+        looked_for = variable or " / ".join(emulator_process.DME_DEFAULT_NAMES)
+        return (f"{running[0]} is running, but this client session looks for {looked_for} (dolphin-memory-engine "
+                f"fixes the name at its first search). Close the client and start it again while {running[0]} "
+                "is running.")
+
+    def _connected_note(self) -> str:
+        if self.process_name and self.process_name not in emulator_process.DME_DEFAULT_NAMES:
+            return f"(Emulator: {self.process_name})"
+        return ""
 
     def _unhook(self) -> None:
         self._dme.un_hook()
