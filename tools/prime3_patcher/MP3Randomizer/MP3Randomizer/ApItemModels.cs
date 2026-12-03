@@ -350,15 +350,9 @@ public static class ApItemModels
 			}
 			else if (n0 == n1)
 			{
-				// Equal endpoints would switch the block to 3 colors + transparent; nudge by one step.
-				if (n0 < ushort.MaxValue)
-				{
-					n0++;
-				}
-				else
-				{
-					n1--;
-				}
+				// Equal endpoints switch the block to 3 colors + transparent (index 3). Every opaque entry is the
+				// same color then, so point all texels at index 0: same look, no transparent texel, no tint.
+				indices = 0u;
 			}
 		}
 		else if (n0 > n1)

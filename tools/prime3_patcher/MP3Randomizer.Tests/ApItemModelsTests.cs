@@ -175,7 +175,15 @@ public class ApItemModelsTests
 
                 ApItemModels.recolor_block(block, 0, look);
 
-                Assert.Equal(four, Endpoint(block, 0) > Endpoint(block, 1));
+                bool collapsed = Endpoint(block, 0) == Endpoint(block, 1);
+                if (four && collapsed)
+                {
+                    Assert.Equal(0u, Indices(block)); // one color, never index 3 (transparent)
+                }
+                else
+                {
+                    Assert.Equal(four, Endpoint(block, 0) > Endpoint(block, 1));
+                }
                 Assert.Equal(transparentBefore, Decode(block).Select(t => t.a == 0).ToArray());
             }
         }
@@ -198,6 +206,23 @@ public class ApItemModelsTests
         var texels = Decode(block);
         var expectedRed = Decode(Block(g0, g0, 0))[0];
         Assert.Equal((expectedRed.r, expectedRed.g, expectedRed.b), (texels[0].r, texels[0].g, texels[0].b));
+    }
+
+    [Fact]
+    public void Recolor_CollapsedFourColorBlockStaysOpaqueAndUntinted()
+    {
+        // Two different endpoints (c0 > c1, 4-color mode) that become the same gray: pure blue and a darker gray.
+        var look = ApItemModels.palette(ApItemModels.Tier.Filler);
+        ushort c0 = 0x001F;
+        ushort gray = ApItemModels.transform_565(c0, look);
+        ushort c1 = Enumerable.Range(0, c0).Select(c => (ushort)c).First(c => ApItemModels.transform_565(c, look) == gray);
+        byte[] block = Block(c0, c1, 0xFFFFFFFFu);
+
+        ApItemModels.recolor_block(block, 0, look);
+
+        Assert.Equal(gray, Endpoint(block, 0));
+        Assert.Equal(gray, Endpoint(block, 1));
+        Assert.All(Decode(block), t => Assert.Equal(255, t.a));
     }
 
     [Fact]
