@@ -93,10 +93,16 @@ class Peer:
                 location = int(line[2:].strip())
                 await socket.send(json.dumps([{"cmd": "LocationChecks", "locations": [location]}]))
                 self.log(f"SENT location check {location}")
+            elif line.startswith("w ") and line[2:].strip().isdigit():
+                # delayed death: lets the operator return to the game and hold a menu button first
+                seconds = int(line[2:].strip())
+                self.log(f"death in {seconds} s")
+                await asyncio.sleep(seconds)
+                await self.send_death(socket, f"{self.name} delayed test death")
             elif line.startswith("d"):
                 await self.send_death(socket, line[1:].strip() or f"{self.name} test death")
             elif line:
-                self.log(f"unknown command {line!r} (d [cause], dd, c <location id>, q)")
+                self.log(f"unknown command {line!r} (d [cause], dd, w <seconds>, c <location id>, q)")
 
 
 async def run(args: argparse.Namespace) -> None:
