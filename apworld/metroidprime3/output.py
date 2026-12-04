@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from BaseClasses import Item, ItemClassification
 from worlds.Files import APPatch
 
+from .data import starts as start_data
 from .items import BASE_ID, GAME_NAME
 from .patcher import layout, patch_data
 from .patcher.pickup_texts import PickupText
@@ -140,6 +141,8 @@ def build_patch_data(multiworld: MultiWorld, player: int) -> patch_data.PatchDat
         starting_items=patch_data.starting_items_string(multiworld.worlds[player].starting_item_names),
         death_link=bool(multiworld.worlds[player].options.death_link),  # T57: installs the hook (E33)
         texts=pickup_texts(multiworld, player, pickups),  # T65: only with the option, else no key
+        # T66: the patcher's "custom <world> <area>" of the slot's start (default: STANDARD_STARTING_LOCATION)
+        starting_location=start_data.STARTS[multiworld.worlds[player].start_key]["starting_location"],
     )
 
 

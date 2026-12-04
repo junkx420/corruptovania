@@ -11,6 +11,7 @@ Output files (see apworld/metroidprime3/data/README.md for the format):
     locations.py  LOCATIONS (99, id = pickup index 1-99, escape_requirement E22), UNPATCHED_LOCATION (index 0, E13)
     items.py      ITEMS (AP pool, 99 items incl. Hypermode, one Missile Expansion less, E17), STARTING_ITEMS
     game.py       VICTORY_REQUIREMENT, START_LOCATION, SETTINGS, TRICKS, requirement kind statistics
+    starts.py     STARTS (T66: the starting locations the APWorld offers, with the patcher's asset IDs), DEFAULT_START
     tricks.py     TRICK_REPORT (uses per level, rooms, locations/events reachable earlier), USABLE_TRICKS (E23)
 
 Dangerous events (E18): every event that occurs negated ("before <event>") gets an escape_requirement (way from its
@@ -32,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import dataclasses
 import importlib.util
 import pprint
 from pathlib import Path
@@ -42,6 +44,7 @@ from randovania.game_description import default_database
 from randovania.game_description.db.dock import DockLockType
 from randovania.game_description.db.dock_node import DockNode
 from randovania.game_description.db.event_node import EventNode
+from randovania.game_description.db.node_identifier import NodeIdentifier
 from randovania.game_description.db.node import GenericNode
 from randovania.game_description.db.pickup_node import PickupNode
 from randovania.game_description.db.teleporter_network_node import TeleporterNetworkNode
@@ -131,12 +134,38 @@ def ref(node) -> tuple[str, str, str]:
     return (ident.area_identifier.region, ident.area_identifier.area, ident.node)
 
 
+# T66: starting locations the APWorld offers besides the preset's (option key -> node). Only ship landing sites whose
+# ship node is a valid Corruptovania starting location, needs no unlock event (``is_unlocked`` trivial) and lies
+# outside G.F.S. Olympus, the Leviathan seeds and Phaaze. check_start_variant() proves for each that a conversion with
+# it as the start changes no rule (docs/AP_START_LOCATION_T66.md). Excluded for changing rules: Norion - Cargo Dock A
+# (diagnostics only, but its ship needs "Cargo Dock A Visited"), SkyTown - Landing Site A and Pirate Homeworld -
+# Landing Site Charlie (unlock events; escape and re-entry rules change).
+DEFAULT_START_KEY = "valhalla_docking_bay_5"
+EXTRA_STARTS: dict[str, tuple[str, str, str]] = {
+    "norion_docking_hub_alpha": ("Norion", "Docking Hub Alpha", "Samus Ship"),
+    "bryyo_cliffside_airdock": ("Bryyo - Reptilicus", "Cliffside Airdock", "Samus Ship"),
+    "bryyo_thorn_jungle_airdock": ("Bryyo - Reptilicus", "Thorn Jungle Airdock", "Samus Ship"),
+    "bryyo_fiery_airdock": ("Bryyo - Fire", "Fiery Airdock", "Samus Ship"),
+    "elysia_main_docking_bay": ("SkyTown, Elysia - Main", "Main Docking Bay", "Samus Ship (Catch.)"),
+    "pirate_homeworld_landing_site_alpha": ("Pirate Homeworld - Research", "Landing Site Alpha", "Samus Ship"),
+    "pirate_homeworld_landing_site_bravo": ("Pirate Homeworld - Command", "Landing Site Bravo", "Samus Ship"),
+}
+EXCLUDED_START_REGIONS = ("G.F.S. Olympus", "Phaaze")
+# Location keys that only document the derivation (README "Dead-end locations"); they may differ between starts.
+START_DIAGNOSTIC_KEYS = frozenset({"escape_triggered_events", "escape_assumed_events"})
+
+
 class Converter:
-    def __init__(self) -> None:
+    def __init__(self, start: tuple[str, str, str] | None = None) -> None:
+        """``start``: another starting node than the preset's (T66 start check); the output then describes that
+        start (START_LOCATION, the free teleporter network source, everything derived from the start)."""
         game_data = GAME.data
         preset_path = GAME.data_path.joinpath("presets", game_data.presets[0]["path"])
         self.preset = VersionedPreset.from_file_sync(preset_path).get_preset()
         self.config = self.preset.configuration
+        if start is not None:
+            location = self.config.starting_location.with_elements([NodeIdentifier.create(*start)], GAME)
+            self.config = dataclasses.replace(self.config, starting_location=location)
         self.game = filtered_database.game_description_for_layout(self.config)
         self.rdb = self.game.resource_database
         self.kind_counts: collections.Counter[str] = collections.Counter()
@@ -477,7 +506,98 @@ class Converter:
         attach_location_escapes(files, reentry)
         mark_after_goal_locations(files)
         files["tricks.py"] = trick_report(files)
+        files["starts.py"] = self.convert_starts(files)
         return files
+
+    def convert_starts(self, files: dict[str, dict]) -> dict:
+        """T66: STARTS {option key: node, patcher starting_location, region}, the preset's start first."""
+        rl = self.game.region_list
+        preset_start, = self.preset.configuration.starting_location.locations
+        default = ref(rl.node_by_identifier(preset_start))  # the preset's start, also in a start check run
+        logic = files["logic.py"]
+        starts = {DEFAULT_START_KEY: default, **EXTRA_STARTS}
+        if len(set(starts.values())) != len(starts):
+            raise ValueError("a start is listed twice (the preset's start must not be in EXTRA_STARTS)")
+        result = {}
+        for key, ref_ in starts.items():
+            node = rl.node_by_identifier(NodeIdentifier.create(*ref_))
+            info = logic["REGIONS"][ref_[0]]["areas"][ref_[1]]["nodes"][ref_[2]]
+            problems = []
+            if not node.valid_starting_location:
+                problems.append("not a valid Corruptovania starting location")
+            if info["type"] != "teleporter_network":
+                problems.append("not a ship landing site")
+            elif info["is_unlocked"] != {"and": []}:
+                problems.append(f"its ship needs {info['is_unlocked']}")
+            if ref_[0] in EXCLUDED_START_REGIONS or ref_[0].endswith(" - Seed"):
+                problems.append("excluded region")
+            if problems:
+                raise ValueError(f"start {key} {ref_}: {'; '.join(problems)}")
+            region = rl.region_by_area_location(node.identifier.area_identifier)
+            area = rl.area_by_area_location(node.identifier.area_identifier)
+            result[key] = {"node": ref_, "region": ref_[0],
+                           "starting_location": f"custom {region.extra['asset_id']:x} {area.extra['asset_id']:x}"}
+        return {"DEFAULT_START": DEFAULT_START_KEY, "STARTS": result}
+
+
+# ---------------------------------------------------------------- start variants (T66)
+def network_sources_for_start(sources: list[dict], start: tuple) -> list[dict]:
+    """The teleporter network sources the converter writes for ``start``: the preset's free "starting node" source
+    is dropped, a free one is put right before the start node's own source (same order as convert_graph)."""
+    result = [src for src in sources if src.get("note") != "starting node"]
+    k = next((i for i, src in enumerate(result) if tuple(src["node"]) == tuple(start)), None)
+    if k is None:
+        raise ValueError(f"{start} is not a teleporter network node")
+    return result[:k] + [{"node": tuple(start), "requirement": {"and": []}, "note": "starting node"}] + result[k:]
+
+
+def check_start_variant(default: dict[str, dict], variant: dict[str, dict], start: tuple) -> list[str]:
+    """T66: differences between the data converted with the preset's start (``default``) and with ``start``,
+    other than the ones the APWorld applies itself (START_LOCATION, the free teleporter network source) and the
+    diagnostic location keys. Empty = the APWorld may offer ``start`` with the default data."""
+    problems = []
+    dl, vl = default["logic.py"], variant["logic.py"]
+    for key in ("REGIONS", "CONNECTIONS", "TEMPLATES", "NODE_TYPES"):
+        if dl[key] != vl[key]:
+            problems.append(f"logic {key} differs")
+    if set(dl["EVENTS"]) != set(vl["EVENTS"]):
+        problems.append("event names differ")
+    for name in sorted(set(dl["EVENTS"]) & set(vl["EVENTS"])):
+        expected = dict(dl["EVENTS"][name])
+        if expected.get("kind") == "teleporter_network":
+            expected["sources"] = network_sources_for_start(expected["sources"], start)
+        if expected != vl["EVENTS"][name]:
+            problems.append(f"event {name!r} differs")
+    def strip(loc: dict) -> dict:
+        return {k: v for k, v in loc.items() if k not in START_DIAGNOSTIC_KEYS}
+
+    if len(default["locations.py"]["LOCATIONS"]) != len(variant["locations.py"]["LOCATIONS"]):
+        problems.append("location count differs")
+    for a, b in zip(default["locations.py"]["LOCATIONS"], variant["locations.py"]["LOCATIONS"]):
+        if strip(a) != strip(b):
+            problems.append(f"location {a['id']} differs")
+    if default["locations.py"]["UNPATCHED_LOCATION"] != variant["locations.py"]["UNPATCHED_LOCATION"]:
+        problems.append("UNPATCHED_LOCATION differs")
+    if default["items.py"] != variant["items.py"]:
+        problems.append("items differ")
+    for key in ("USABLE_TRICKS", "TRICK_COVERAGE"):
+        if default["tricks.py"].get(key) != variant["tricks.py"].get(key):
+            problems.append(f"{key} differs")
+    if tuple(variant["game.py"]["START_LOCATION"]) != tuple(start):
+        problems.append("START_LOCATION is not the start")
+    for key in ("VICTORY_REQUIREMENT", "TRICKS"):
+        if default["game.py"][key] != variant["game.py"][key]:
+            problems.append(f"{key} differs")
+    settings = [{k: v for k, v in files["game.py"]["SETTINGS"].items() if k != "starting_location"}
+                for files in (default, variant)]
+    if settings[0] != settings[1]:
+        problems.append("SETTINGS differ")
+    return problems
+
+
+def _convert_start(item: tuple[str, tuple]) -> tuple[str, dict]:
+    key, start = item
+    return key, Converter(start).run()
 
 
 # ---------------------------------------------------------------- escape requirements (E18)
@@ -1333,11 +1453,28 @@ def write(out_dir: Path, files: dict[str, dict]) -> None:
         (out_dir / fname).write_text(text, encoding="utf-8", newline="\n")
 
 
+def check_starts(files: dict[str, dict], workers: int) -> dict[str, list[str]]:
+    """T66: convert once per extra start (in ``workers`` processes) and compare with ``files``; {key: problems}."""
+    from concurrent.futures import ProcessPoolExecutor
+
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_convert_start, EXTRA_STARTS.items()))
+    return {key: check_start_variant(files, variant, EXTRA_STARTS[key]) for key, variant in results}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--check-starts", type=int, metavar="WORKERS", default=0,
+                        help="T66: also convert with every extra start (WORKERS processes) and fail if one changes "
+                             "a rule; run it whenever the database or the derivation changes")
     args = parser.parse_args()
-    write(args.out, Converter().run())
+    files = Converter().run()
+    if args.check_starts:
+        failed = {key: problems for key, problems in check_starts(files, args.check_starts).items() if problems}
+        if failed:
+            raise SystemExit(f"starts that change rules (remove them from EXTRA_STARTS): {failed}")
+    write(args.out, files)
 
 
 if __name__ == "__main__":

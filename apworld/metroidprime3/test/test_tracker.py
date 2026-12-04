@@ -78,6 +78,7 @@ class TestUniversalTracker(unittest.TestCase):
                 "start_inventory": {"Energy Tank": 2},
                 "exclude_locations": [COURTYARD],
             },
+            "start on Norion": {"starting_location": "norion_docking_hub_alpha"},  # T66
         }
         for variant, options in variants.items():
             for seed in (1, 17, 42):
@@ -87,10 +88,11 @@ class TestUniversalTracker(unittest.TestCase):
                     tracked = regenerate(original_world.fill_slot_data())
                     world = tracked.worlds[1]
                     for name in ("starting_items", "trick_level", "trick_overrides",
-                                 "start_inventory", "exclude_locations", "death_link"):
+                                 "start_inventory", "exclude_locations", "death_link", "starting_location"):
                         self.assertEqual(getattr(world.options, name).value,
                                          getattr(original_world.options, name).value)
                     self.assertEqual(world.tricks, original_world.tricks)
+                    self.assertEqual(world.start_node, original_world.start_node)
                     self.assertEqual(world.starting_item_names, original_world.starting_item_names)
                     self.assertEqual(world.removed_starting_items, original_world.removed_starting_items)
                     self.assertEqual({loc.address for loc in tracked.get_locations(1)

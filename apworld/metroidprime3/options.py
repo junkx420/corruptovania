@@ -1,5 +1,5 @@
-"""Options of the Metroid Prime 3 APWorld: Archipelago's standard options plus starting items and tricks (E23, T31) and
-DeathLink (E30-E36, T57)."""
+"""Options of the Metroid Prime 3 APWorld: Archipelago's standard options plus starting items and tricks (E23, T31),
+DeathLink (E30-E36, T57) and the starting location (T66)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any, Mapping
 from Options import Choice, DeathLink, OptionDict, OptionError, OptionSet, PerGameCommonOptions, Toggle
 from schema import And, Optional, Or, Schema
 
+from .data import starts as start_data
 from .data import tricks as trick_data
 
 # Removable starting items (E23). Power Beam, Combat Visor and Scan Visor always stay: the client needs Power Beam > 0
@@ -153,6 +154,33 @@ def death_link_enabled(slot_data: Mapping[str, Any]) -> bool:
     return isinstance(value, int) and value == 1
 
 
+class StartingLocation(Choice):
+    """EXPERIMENTAL. Where your game starts. The default is the usual start next to your ship in G.F.S. Valhalla,
+    Docking Bay 5. Every other choice starts you next to your ship at another landing site, from which you can fly
+    to any planet right away, as from the default start. Starting items and the rest of the logic stay the same; the
+    logic simply begins there. random picks one of the choices at random.
+
+    Only the default start is verified in a real game so far; the others are experimental until checked live
+    (docs/AP_START_LOCATION_T66.md).
+    """
+    display_name = "Starting Location (experimental)"
+    option_valhalla_docking_bay_5 = 0
+    option_norion_docking_hub_alpha = 1
+    option_bryyo_cliffside_airdock = 2
+    option_bryyo_thorn_jungle_airdock = 3
+    option_bryyo_fiery_airdock = 4
+    option_elysia_main_docking_bay = 5
+    option_pirate_homeworld_landing_site_alpha = 6
+    option_pirate_homeworld_landing_site_bravo = 7
+    default = 0
+
+
+# The option offers exactly the starts of the generated data, the data's default first (T66).
+if ([StartingLocation.name_lookup[k] for k in sorted(StartingLocation.name_lookup)] != list(start_data.STARTS)
+        or StartingLocation.name_lookup[StartingLocation.default] != start_data.DEFAULT_START):
+    raise RuntimeError("StartingLocation does not match data/starts.py")
+
+
 @dataclass
 class MP3Options(PerGameCommonOptions):
     starting_items: StartingItems
@@ -161,3 +189,4 @@ class MP3Options(PerGameCommonOptions):
     death_link: MP3DeathLink
     colored_archipelago_items: ColoredArchipelagoItems
     pickup_texts: PickupTexts
+    starting_location: StartingLocation

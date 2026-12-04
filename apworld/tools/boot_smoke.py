@@ -300,7 +300,8 @@ class LiveSmoke:
         self.step = "patch ISO"
         patch = patch_data.load(args.patch)
         if patch.starting_location.split()[1:] != patch_data.STANDARD_STARTING_LOCATION.split()[1:]:
-            raise SmokeFailure("UNSUPPORTED_START", "T42 covers G.F.S. Valhalla, Docking Bay 5")
+            raise SmokeFailure("UNSUPPORTED_START", "the T42 input recording covers only G.F.S. Valhalla, Docking Bay 5; "
+                               "check other starts with the T66 live checklist (docs/AP_START_LOCATION_T66.md)")
         game = build.read_game_id(args.iso)
         if game not in build.SUPPORTED_GAME_IDS:
             raise SmokeFailure("WRONG_GAME_ID", f"expected RM3P01 or RM3E01, read {game!r}")
