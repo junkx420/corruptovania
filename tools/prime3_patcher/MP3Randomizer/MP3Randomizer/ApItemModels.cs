@@ -233,15 +233,20 @@ public static class ApItemModels
 	public static byte[] build_cmpd(List<CmpdBlock> blocks, Func<byte[], byte[]> compress)
 	{
 		List<byte[]> payloads = new List<byte[]>();
+		List<byte> flags = new List<byte>();
 		foreach (CmpdBlock block in blocks)
 		{
 			byte[] payload = block.data;
+			byte flag = block.flag;
 			if (block.compressed)
 			{
 				payload = compress(block.data);
 				if (payload.Length >= block.data.Length)
 				{
-					throw new InvalidDataException("T61: block did not compress; the game would read it as raw data");
+					// Did not shrink: store it raw (compressed size = uncompressed size), flagged like the raw TXTR
+					// header blocks of the game's own resources.
+					payload = block.data;
+					flag = 0x00;
 				}
 			}
 			if (payload.Length > 0xFFFFFF)
@@ -249,6 +254,7 @@ public static class ApItemModels
 				throw new InvalidDataException("T61: CMPD block too large");
 			}
 			payloads.Add(payload);
+			flags.Add(flag);
 		}
 		List<byte> output = new List<byte>();
 		output.AddRange(Encoding.ASCII.GetBytes("CMPD"));
@@ -256,7 +262,7 @@ public static class ApItemModels
 		for (int i = 0; i < blocks.Count; i++)
 		{
 			int size = payloads[i].Length;
-			output.Add(blocks[i].flag);
+			output.Add(flags[i]);
 			output.Add((byte)(size >> 16));
 			output.Add((byte)(size >> 8));
 			output.Add((byte)size);

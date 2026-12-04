@@ -55,7 +55,8 @@ Per CMPR block (`c0 u16, c1 u16, 32 bits of 2-bit indices`):
 1. Decode both endpoints from RGB565, transform in HLS, encode back to RGB565.
 2. Keep the block mode: GX uses 4-color mode when `c0 > c1` and 3-color + transparent when `c0 <= c1`.
    If the new endpoints flip the order, swap them and remap the indices (4-color: 0↔1, 2↔3; 3-color: 0↔1).
-   If a 4-color block gets `c0 == c1`, nudge one endpoint by one step so it does not turn into a transparent block.
+   If a 4-color block gets `c0 == c1` (it would become 3-color + transparent), all its texels have the same color
+   anyway: set every index to 0, so no texel hits the transparent index 3 and no endpoint is tinted.
 3. All mip levels are processed (the whole data after the header is blocks).
 
 Because interpolated colors are linear blends of the endpoints, gray endpoints give gray pixels; hue rotation of
@@ -102,7 +103,29 @@ other games are classified by the placed item's own classification.
 
 Own MP3 items keep their real model (E14 unchanged): the player sees the actual upgrade.
 
-## 7. Risks
+## 7. Offline results (2026-12-04)
+
+Test patch: `example_patch.json` placement with every foreign pickup cycled through the three tiers, Valhalla
+pickups 11–16 = Progression, Filler, Useful, Progression, Useful, Filler, pickup 1 = plain `Archipelago Item`
+(12 pickups per tier). Built with the patch tool and a locally built MP3Randomizer into the scratch folder
+(`T61_visual_PAL.iso`, `T61_visual_NTSCU.iso`, Deflicker on, MP3Update on for NTSC-U).
+
+| Check | PAL | NTSC-U |
+|---|---|---|
+| Source model and textures identical in both regions (SHA-1 of decompressed data) | yes | yes |
+| MP3Randomizer without tier letters: new EXE vs. checked-in EXE, same layout, all 11 output files SHA-256-identical | yes | – |
+| `check_ap_item_models.py` on the ISO's PAKs: model copies = source with replaced IDs, textures same header/size, CMPR modes and transparent texels kept, filler gray, every tier pickup's MREA lists model + 6 textures, which are in the same PAK | OK | OK |
+| Tier pickups with a model found / in patch data (the rest are SpecialFunction locations without a model) | P 11/12, U 12/12, F 9/12 | same |
+| `main.dol` = original + Deflicker + seed ID (byte-exact) | yes | yes |
+| Tier models present in | Metroid1, 3, 4, 5 (+7 filler) | same |
+
+Tests: APWorld + `test/general` (`AP_TEST_WORLDS=metroidprime3`, `-n 8`) 1050 passed, 126 skipped; the unchanged
+`archipelago` branch gives 1041 passed, 126 skipped in the same environment (+9 = `test_item_colors.py`; the
+1241 of the dev setup guide counted subtests differently). `apworld/tools` 253 passed, 12 skipped. MP3Randomizer
+tests 42 passed. The ISOs were built before the last change (a block that no longer compresses is stored raw instead
+of aborting); no block took that path in these builds, otherwise the build would have failed.
+
+## 8. Risks
 
 - Hue rotation and saturation boost also tint the slightly colored gray metal (pinkish metal in progression).
   Acceptable in previews; the in-game look under MP3's lighting/bloom is unverified.
@@ -111,7 +134,22 @@ Own MP3 items keep their real model (E14 unchanged): the player sees the actual 
   less compressed). Areas with many foreign pickups of all tiers load three copies. Memory budget unverified.
 - The pickup scan/HUD text does not name the tier.
 
+## 9. Release steps (not done)
+
+- The tools ZIP and the checked-in `randovania/data/gollop_mp3_patcher/MP3Randomizer.exe` still contain the old
+  patcher. With the option on they fail with "Unsupported character: E". A release needs a new tools ZIP (and pin)
+  built from this branch; until then the option is for test builds only.
+- E38 needs user approval; the option stays off by default until the live look is accepted.
+
 ## Live check
 
-See the T61 row in `STATUS.md` and the final report: build a seed with `colored_archipelago_items: true` in
-a multiworld, patch PAL and NTSC-U, then look at one pickup of each tier in PrimeHack.
+Test ISOs (scratch folder `t61_models` next to the repository, not in it): `T61_visual_PAL.iso` and
+`T61_visual_NTSCU.iso`. They start on the G.F.S. Valhalla (Docking Bay 5) with the standard starting items.
+
+1. Start either ISO in PrimeHack (no client needed; the pickups give nothing locally in AP mode).
+2. Docking Bay 5 (start room): pickup 11 = **Progression** (violet-magenta core, green pad, magenta lights).
+3. Weapons Cache: pickup 12 = **Filler** (fully gray). Munitions Locker: pickup 13 = **Useful** (grayish, faint
+   teal). MedLab Alpha etc. hold 14–16 (Progression, Useful, Filler).
+4. Judge: are the three tiers easy to tell apart at a distance and under the room lighting? Is the translucent core
+   still visible? Does the game stay stable when an area loads several tier models (Valhalla holds all three)?
+5. Optional: compare with a real Energy Cell (own items keep the green original) and the plain AP item.

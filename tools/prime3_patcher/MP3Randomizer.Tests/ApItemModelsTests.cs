@@ -279,9 +279,16 @@ public class ApItemModelsTests
     }
 
     [Fact]
-    public void Cmpd_RejectsABlockThatDoesNotShrink()
+    public void Cmpd_StoresABlockThatDoesNotShrinkRaw()
     {
-        var blocks = new List<ApItemModels.CmpdBlock> { new() { flag = 0xA0, compressed = true, data = new byte[16] } };
-        Assert.Throws<InvalidDataException>(() => ApItemModels.build_cmpd(blocks, data => new byte[16]));
+        byte[] data = Enumerable.Range(0, 16).Select(i => (byte)i).ToArray();
+        var blocks = new List<ApItemModels.CmpdBlock> { new() { flag = 0xA0, compressed = true, data = data } };
+
+        byte[] built = ApItemModels.build_cmpd(blocks, _ => new byte[16]);
+
+        Assert.Equal(new byte[] { 0, 0, 0, 1, 0x00, 0, 0, 16, 0, 0, 0, 16 }, built[4..16]);
+        var parsed = ApItemModels.parse_cmpd(built);
+        Assert.False(parsed.Single().compressed);
+        Assert.Equal(data, parsed.Single().data);
     }
 }
