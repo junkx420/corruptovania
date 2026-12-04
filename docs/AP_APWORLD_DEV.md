@@ -536,6 +536,16 @@ installs). The example YAML is unchanged and keeps world version 0.4.0 as its mi
   `--nogui` downloaded the pinned v0.4.0 tools ZIP, applied MP3Update and Deflicker to NTSC-U, read back seed ID
   `920847cddfe06a0b3dab677fa7b0e42f` and started the client after 42 s.
 
+**Checked (T64, v0.5.0):** assets built from `b83a9cde0` with a new tools ZIP (`b9104caa…`, `TOOLS_RELEASE_TAG`
+v0.5.0) because MP3Randomizer.exe gained the E38 pickup colors. GitHub digests = `SHA256SUMS.txt`. Boot matrix 4/4
+with the release tools and a seed with DeathLink and colored items on; `boot_smoke.py` accepts PrimeHack started as
+`PrimeHack.exe`. No installed Archipelago on this machine: the packed `.apworld` ran in a clean `git worktree` of the
+AP 0.6.8 checkout (no `worlds/metroidprime3` link), with the tools ZIP served from `127.0.0.1` through
+`MP3AP_TOOLS_URL` before publishing. `Open Patch --nogui` starts the client after the ISO and keeps running, so a
+scripted check must stop it. Published as pre-release [v0.5.0](https://github.com/junkx420/Prime3AP/releases/tag/v0.5.0)
+(tag on Prime3AP `bcd3185`); public download check in the same worktree with an empty cache passed (NTSC-U, 68 s).
+The `gh` CLI keeps its login in `GH_CONFIG_DIR=%USERPROFILE%\.config\gh` (outside the redirected AppData).
+
 ### Licences of the shipped programs
 
 All licences allow redistribution. The ZIP carries every licence text and `THIRD-PARTY-NOTICES.txt` (versions, sources).
