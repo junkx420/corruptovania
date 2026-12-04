@@ -25,7 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = Path(__file__).resolve().parent
 CONVERTER = TOOLS_DIR / "convert_db.py"
 COMMITTED_DATA = REPO_ROOT / "apworld" / "metroidprime3" / "data"
-GENERATED_FILES = ("game.py", "items.py", "locations.py", "logic.py", "tricks.py")
+GENERATED_FILES = ("game.py", "items.py", "locations.py", "logic.py", "tricks.py", "starts.py")
 
 # Every requirement "type" value the generated data may contain. A new one must fail the tests.
 KNOWN_REQUIREMENT_TYPES = frozenset(
@@ -75,6 +75,13 @@ class Data:
         self.items = _load(directory / "items.py")
         self.locations = _load(directory / "locations.py")
         self.tricks = _load(directory / "tricks.py")
+        self.starts = _load(directory / "starts.py")
+
+    def files(self) -> dict[str, dict]:
+        """The data as the converter's ``files`` dict (only the generated variables)."""
+        return {name: {var: getattr(module, var) for var in vars(module) if var.isupper()}
+                for name, module in (("logic.py", self.logic), ("game.py", self.game), ("items.py", self.items),
+                                     ("locations.py", self.locations), ("tricks.py", self.tricks))}
 
 
 # ---------------------------------------------------------------- fixtures
@@ -968,6 +975,46 @@ def test_committed_data_package_does_not_import_randovania():
                 assert not any(a.name.split(".")[0] == "randovania" for a in node.names), path
             elif isinstance(node, ast.ImportFrom):
                 assert (node.module or "").split(".")[0] != "randovania", path
+
+
+# ---------------------------------------------------------------- starting locations (T66)
+def _convert_db_module():
+    sys.path.insert(0, str(TOOLS_DIR))
+    try:
+        import convert_db
+    finally:
+        sys.path.remove(str(TOOLS_DIR))
+    return convert_db
+
+
+def test_starts_data(data):
+    convert_db = _convert_db_module()
+    starts = data.starts.STARTS
+    assert data.starts.DEFAULT_START == convert_db.DEFAULT_START_KEY == next(iter(starts))
+    assert starts[data.starts.DEFAULT_START]["node"] == tuple(data.game.START_LOCATION)
+    assert starts[data.starts.DEFAULT_START]["starting_location"] == "custom c133f919c108bdf9 d8cf355d3e9e3741"
+    extra = {key: info["node"] for key, info in starts.items() if key != data.starts.DEFAULT_START}
+    assert extra == convert_db.EXTRA_STARTS
+    for key, info in starts.items():
+        node = data.logic.REGIONS[info["node"][0]]["areas"][info["node"][1]]["nodes"][info["node"][2]]
+        assert node["type"] == "teleporter_network" and node["is_unlocked"] == {"and": []}, key
+
+
+def test_network_sources_for_start_matches_the_converter(data):
+    convert_db = _convert_db_module()
+    sources = data.logic.EVENTS["Teleporter Network: default"]["sources"]
+    assert convert_db.network_sources_for_start(sources, tuple(data.game.START_LOCATION)) == sources
+
+
+def test_start_check_accepts_norion_and_rejects_a_locked_landing_site(data):
+    """T66: a full conversion with another start changes no rule (``--check-starts`` does this for every start)."""
+    convert_db = _convert_db_module()
+    default = data.files()
+    start = convert_db.EXTRA_STARTS["norion_docking_hub_alpha"]
+    assert convert_db.check_start_variant(default, convert_db.Converter(start).run(), start) == []
+    if os.environ.get("MP3_START_CHECK") == "1":  # one more conversion (~1 min)
+        locked = ("SkyTown, Elysia - Main", "Landing Site A", "Samus Ship")
+        assert convert_db.check_start_variant(default, convert_db.Converter(locked).run(), locked)
 
 
 if __name__ == "__main__":  # python apworld/tools/test_convert_db.py -> print the reachability reports only

@@ -10,6 +10,7 @@ Metroid Prime 3: Corruption has three game-specific YAML options on top of Archi
 | `starting_items` | all four removable items | which of the removable starting items you keep |
 | `trick_level` | `off` | **experimental**: global trick level the logic may expect |
 | `trick_overrides` | `{}` | **experimental**: per-trick levels that replace `trick_level` |
+| `starting_location` | `valhalla_docking_bay_5` | **experimental** (T66): the ship landing site the game starts at, see [AP_START_LOCATION_T66.md](AP_START_LOCATION_T66.md) |
 
 ## Local patch settings (`host.yaml`)
 

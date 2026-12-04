@@ -19,7 +19,9 @@ In the repo root:
 venv/Scripts/python.exe apworld/tools/convert_db.py
 ```
 
-Optional `--out <folder>` (default: this folder). The output is deterministic and independent of
+Optional `--out <folder>` (default: this folder). `--check-starts 4` (T66) also converts the database once per
+extra start in `starts.py` (4 worker processes, about 2 minutes) and fails if a start changes any rule
+([AP_START_LOCATION_T66.md](../../../docs/AP_START_LOCATION_T66.md)). Run it after every database or derivation change. The output is deterministic and independent of
 `PYTHONHASHSEED` (test). Check:
 
 ```powershell
@@ -244,6 +246,15 @@ player is stranded in the Bryyo Leviathan Core in 7/100 seeds (B5), without only
 - `misc_resources`: `Skipping Energy Cells`, `Entrance Randomizer`, `Phaaze Skip`, `MP3Update` (all 0). `version_resources`: only `NTSC` = 1.
 - `other`: `teleporters`, `skip_final_bosses`, `dock_rando` (vanilla), `available_locations` (full), `start_with_corrupted_hypermode`, `MP3Update`, `disable_deflicker` (for information only).
 
+### `starts.py` (T66)
+
+`DEFAULT_START` = `valhalla_docking_bay_5` (the preset's start). `STARTS` = `{option key: {"node", "region",
+"starting_location"}}`, the default first: the ship landing sites of `convert_db.EXTRA_STARTS` with the patcher's
+`custom <world asset ID> <area asset ID>`. Each is a `teleporter_network` node with a trivial `is_unlocked`, a valid
+Corruptovania starting location and outside Olympus, the seeds and Phaaze (checked on every run). The APWorld only
+moves the free "starting node" source of `Teleporter Network: default` to the chosen node; `--check-starts` proves
+that nothing else depends on the start.
+
 ### `tricks.py` (T30)
 
 | Name | Content |
@@ -407,7 +418,8 @@ Archipelago fill for all 16 starting-item combinations and verifies filler on bo
 3. Location 0 (`UNPATCHED_LOCATION`) is not a location and does not occur in the logic. Hypermode is a normal pool item.
 4. Translate requirement trees into rules: "before event" = satisfied, "no item" and `node` = not satisfied.
    The node lock is already in `CONNECTIONS` (`escape_gate` for information only).
-5. Tricks: the slot's levels as a parameter (`create_regions(world, tricks)`), only `USABLE_TRICKS` (above).
+5. Tricks: the slot's levels as a parameter (`create_regions(world, tricks, start)`), only `USABLE_TRICKS` (above).
+   `start` (T66) = a node of `starts.py`; the graph enters there and the free network source moves there.
 6. Starting items (E23, T31): any subset of `STARTING_ITEMS` that keeps Power Beam, Combat Visor and Scan Visor; the
    removed ones go into the pool and Missile Expansions leave it. [`opening.py`](../opening.py) (T31) gives reduced
    inventories a forward progression chain before the main fill. See "Check matrix" for the generation tests.
