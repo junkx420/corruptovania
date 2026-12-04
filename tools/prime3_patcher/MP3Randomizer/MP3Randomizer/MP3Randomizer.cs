@@ -51,6 +51,11 @@ public class MP3Randomizer
 		string[] pak_filenames = new string[9] { "FrontEnd.pak", "Metroid1.pak", "Metroid3.pak", "Metroid4.pak", "Metroid5.pak", "Metroid7.pak", "Metroid8.pak", "Logbook.pak", "MiscData.pak" };
 		string[] array2 = new string[10] { "Metroid1.pak", "Metroid3.pak", "Metroid4.pak", "Metroid5.pak", "Metroid6.pak", "Metroid7.pak", "Metroid8.pak", "FrontEnd.pak", "UniverseArea.pak", "Worlds.pak" };
 		string[] source = new string[1] { "Metroid8.pak" };
+		// T61: recolored AP item models, only built when the layout uses a tier item (SPEC E38).
+		foreach (KeyValuePair<ulong, Resource> model_resource in ApItemModels.build_resources(configuration.input_path, pak_filenames, array))
+		{
+			modified_resources[model_resource.Key] = model_resource.Value;
+		}
 		Dictionary<ulong, Resource> gathered_dependencies = PAK.gather_resources(configuration.input_path, pak_filenames, patches, modified_resources);
 		string[] array3 = array2;
 		foreach (string text in array3)

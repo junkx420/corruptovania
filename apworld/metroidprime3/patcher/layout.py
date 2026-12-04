@@ -125,8 +125,18 @@ LOCATION_0_ITEM = "Hypermode"
 # docs/AP_PATCHER_NOTES.md 1.5. A pickup showing one of these would not decode, so the patch tool rejects them.
 UNDECODABLE_ITEMS = frozenset({"Power Beam", "CannonBall"})
 
+# T61 (SPEC E38): the AP placeholder with a recolored model per Archipelago item classification. Unused letters of
+# Randovania's table; MP3Randomizer decodes them as ItemName.APItemProgression/APItemUseful/APItemFiller.
+AP_ITEM_PROGRESSION = "Archipelago Item (Progression)"
+AP_ITEM_USEFUL = "Archipelago Item (Useful)"
+AP_ITEM_FILLER = "Archipelago Item (Filler)"
+AP_TIER_LETTERS = {AP_ITEM_PROGRESSION: "E", AP_ITEM_USEFUL: "F", AP_ITEM_FILLER: "G"}
+AP_ITEMS = frozenset({AP_ITEM, *AP_TIER_LETTERS})
+
 # Item names a pickup may show in an AP patch: every single-item letter the patcher can decode.
-DISPLAYABLE_ITEMS = frozenset(name for name in ITEM_NAME_TO_LETTER_MAPPING if name not in UNDECODABLE_ITEMS)
+DISPLAYABLE_ITEMS = frozenset(
+    {name for name in ITEM_NAME_TO_LETTER_MAPPING if name not in UNDECODABLE_ITEMS} | set(AP_TIER_LETTERS)
+)
 
 
 def layout_string_for_pickups(pickups: dict[int, str], location_0_item: str = LOCATION_0_ITEM) -> str:
@@ -136,4 +146,8 @@ def layout_string_for_pickups(pickups: dict[int, str], location_0_item: str = LO
     if missing or extra:
         raise ValueError(f"pickups must cover exactly the indices 1-99 (missing {missing}, unexpected {extra})")
     names = [location_0_item] + [pickups[index] for index in range(1, PICKUP_COUNT)]
-    return layout_string_for_items(names)
+    if not any(name in AP_TIER_LETTERS for name in names):
+        return layout_string_for_items(names)  # the Randovania copy; identical result for pre-T61 patches
+    letters = [LAYOUT_LETTERS[0]] * 2 + [AP_TIER_LETTERS.get(name) or ITEM_NAME_TO_LETTER_MAPPING[name] for name in names]
+    result = "".join(letters)
+    return result + hashlib.sha256(result.encode("ascii")).hexdigest()[:5]

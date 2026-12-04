@@ -139,6 +139,15 @@ public class MP3Permalink
 			case 'D':
 				list.Add(ItemName.HyperGrapple);
 				break;
+			case 'E':
+				list.Add(ItemName.APItemProgression);
+				break;
+			case 'F':
+				list.Add(ItemName.APItemUseful);
+				break;
+			case 'G':
+				list.Add(ItemName.APItemFiller);
+				break;
 			case 'H':
 				list.Add(ItemName.ShipGrapple);
 				break;

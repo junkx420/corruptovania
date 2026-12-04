@@ -19,6 +19,7 @@ import os
 import zipfile
 from typing import TYPE_CHECKING, Any
 
+from BaseClasses import Item, ItemClassification
 from worlds.Files import APPatch
 
 from .items import BASE_ID, GAME_NAME
@@ -51,26 +52,43 @@ class MP3Container(APPatch):
         return manifest
 
 
-def displayed_pickups(multiworld: MultiWorld, player: int) -> dict[int, str]:
-    """Pickup index 1-99 -> displayed item name (SPEC E14).
+def ap_item_name(item: Item | None, colored: bool) -> str:
+    """Display name of the placeholder for an item that is not shown for real (T61, SPEC E38).
 
-    Own item -> its name; item of another world (also item-link groups) -> ``Archipelago Item``. An own item the
-    patcher cannot show (only possible via plando of a starting item such as Power Beam) also becomes
-    ``Archipelago Item`` with a warning; the client gives every item from the server anyway (E10).
+    Without ``colored``: always ``Archipelago Item``. With it, by the placed item's classification: progression
+    (also progression+useful and progression+trap) -> Progression, else useful -> Useful, else (filler, trap) -> Filler.
     """
+    if not colored or item is None:
+        return layout.AP_ITEM
+    if item.classification & ItemClassification.progression:
+        return layout.AP_ITEM_PROGRESSION
+    if item.classification & ItemClassification.useful:
+        return layout.AP_ITEM_USEFUL
+    return layout.AP_ITEM_FILLER
+
+
+def displayed_pickups(multiworld: MultiWorld, player: int) -> dict[int, str]:
+    """Pickup index 1-99 -> displayed item name (SPEC E14, E38).
+
+    Own item -> its name; item of another world (also item-link groups) -> ``Archipelago Item``, or with the option
+    ``colored_archipelago_items`` one of the three classification variants (:func:`ap_item_name`). An own item the
+    patcher cannot show (only possible via plando of a starting item such as Power Beam) also becomes such a
+    placeholder with a warning; the client gives every item from the server anyway (E10).
+    """
+    colored = bool(multiworld.worlds[player].options.colored_archipelago_items)
     pickups: dict[int, str] = {}
     for location in multiworld.get_locations(player):
         if location.address is None:
             continue  # event location
         index = location.address - BASE_ID
         item = location.item
-        name = layout.AP_ITEM
+        name = ap_item_name(item, colored)
         if item is not None and item.player == player and item.game == GAME_NAME:
             if item.name in layout.DISPLAYABLE_ITEMS:
                 name = item.name
             else:
                 logger.warning("Metroid Prime 3 (player %d): own item %r at pickup %d cannot be shown, "
-                               "showing %r", player, item.name, index, layout.AP_ITEM)
+                               "showing %r", player, item.name, index, name)
         pickups[index] = name
     return pickups
 
