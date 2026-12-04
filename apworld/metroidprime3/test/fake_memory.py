@@ -18,6 +18,8 @@ PLAYER_STATE = 0x80995B20
 DESCRIPTOR_BASE = 0x808C0000
 SAVW_OBJECT_BASE = 0x80980000
 GAME_STATE_AFTER_LOAD = 0x80810000  # [0x80680234] after loading (T10: CGameState moves, PS stays)
+WORLD_TABLE = 0x80840000  # GameState world vector data (T44)
+WORLD_TABLE_AFTER_LOAD = 0x80850000
 
 PAL = seed_id_module.version_for_game_id("RM3P01")
 NTSC_U = seed_id_module.version_for_game_id("RM3E01")
@@ -186,6 +188,20 @@ class FakeMemory(MemoryAccess):
         self.poke_u32(address + flag_block.OFF_FLAG_COUNT, 0x400)
         self.poke(address + flag_block.OFF_FLAGS, flags if flags is not None else bytes(0x400))
         return address
+
+    def set_world_table(self, records: list[tuple[int, int]], game_state: int = GAME_STATE,
+                        table: int = WORLD_TABLE, capacity: int | None = None) -> int:
+        """GameState world vector (T44): ``records`` = (MLVL ID, flag block W) in table order."""
+        count = len(records)
+        self.poke_u32(game_state + 0x18, count)
+        self.poke_u32(game_state + 0x1C, count if capacity is None else capacity)
+        self.poke_u32(game_state + 0x20, table)
+        for i, (world_id, block) in enumerate(records):
+            record = table + i * 0x38
+            self.poke(record, bytes(0x38))
+            self.poke_u64(record, world_id)
+            self.poke_u32(record + 0x14, block)
+        return table
 
     def set_flag(self, block: int, byte: int, value: int = 1) -> None:
         self.poke(block + flag_block.OFF_FLAGS + byte, bytes([value]))

@@ -186,6 +186,11 @@ class LearningMode:
                                         f"without ItemPercentage rising")
         self._recent = keep
 
+    def record(self, record: dict) -> None:
+        """Append a record from another component (T44 selector shadow) to the log file, if learning is on."""
+        if self.enabled:
+            self._write(record)
+
     def _write(self, record: dict) -> None:
         record.setdefault("time", self.wall_clock())
         if not self.log_path:
