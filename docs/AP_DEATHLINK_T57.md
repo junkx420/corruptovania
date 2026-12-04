@@ -156,7 +156,7 @@ Received and dropped lines are limited to four in ten seconds. The rest is count
 
 ## Install and example YAML (draft)
 
-Not published. The minimum version is a placeholder until the release number is decided.
+Goes into the Prime3AP guide with 0.5.0 (E40). Add: do not fast-forward while DeathLink is on.
 
 > **DeathLink (experimental).** Everyone who generates or patches needs world version **0.5.0** or later (`metroidprime3.apworld`). Older versions do not know the option, and their patch tool refuses a DeathLink `.apmp3` with `unknown keys: ['death_link']`. After installing the new `.apworld`, open the `.apmp3` again so that the ISO is built with the DeathLink change. Savestates made with an ISO without it do not work: the client reports *DeathLink is off* and does nothing until you load a save or a savestate of the new ISO. Supported: PAL `RM3P01` and NTSC-U `RM3E01` Rev 0. A received death only kills you while you control Samus in normal play. In pause, menus, scan text, cutscenes, the ship cockpit, while loading and on Phaaze it is dropped and not made up for later. PrimeHack's *Invulnerability* does not protect you from it. Your own deaths are sent only while the client is connected to the server and to the game, never later.
 
@@ -271,7 +271,9 @@ For the project lead; not decided here.
 2. **Keep the time base check.** Recommend keep. It caught savestates with a fitting frame counter offline, and its only cost is that a fast-forward above twice the speed disarms (nothing sent, events dropped). Add one guide line: no fast-forward while DeathLink is on. Revisit only if NTSC-U shows a disarm in normal play.
 3. **1.5 s event age, 0.5 s poll interval.** Recommend keep for 0.5.0. PAL applied peer deaths 0.5 to 0.6 s after receipt and dropped none for age. Tune only after the frame time measurement (point 14) shows a cost.
 
-## Open decisions
+## Decisions (formerly open)
+
+Decided on 2026-12-04 as [E40](../SPEC.md): 0.5.0 is the minimum world version, the time base check stays with a guide line against fast-forward, and 1.5 s / 0.5 s stay. The original questions:
 
 1. Minimum world version and release number for the guide and the YAML (placeholder 0.5.0).
 2. Whether the time base check stays. It catches savestates that the frame counter misses. If an emulator runs faster than twice the normal speed for more than a moment, it disarms: no death is sent and events are dropped, nothing worse.
