@@ -89,5 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         print("  DeathLink hook installed")
     if data.pickup_texts:
         print(f"  texts     {len(data.pickup_texts)} pickups name their Archipelago item")
+    if data.ingame_messages:
+        print("  in-game message hook installed")
     print("  start     Combat Visor, " + ", ".join(patch_data.starting_item_names(data.starting_items)))
     return 0

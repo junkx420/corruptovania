@@ -16,8 +16,9 @@ from worlds.generic.Rules import locality_rules
 from .. import MP3World
 from ..data import tricks as trick_data
 from ..items import FILLER_ITEM_NAME, pool_names, starting_names
-from ..options import (FIXED_STARTING_ITEMS, REMOVABLE_STARTING_ITEMS, MP3DeathLink, TrickOverrides,
-                       death_link_enabled, resolve_tricks)
+from .. import PLACEMENT_NEUTRAL_OPTIONS
+from ..options import (FIXED_STARTING_ITEMS, REMOVABLE_STARTING_ITEMS, InGameMessages, MP3DeathLink, TrickOverrides,
+                       death_link_enabled, ingame_messages_enabled, resolve_tricks)
 from ..output import build_patch_data
 from ..patcher import patch_data
 from ..regions import reachable_graph
@@ -190,6 +191,65 @@ class TestDeathLink(unittest.TestCase):
 
     def test_slot_data_of_older_seeds(self) -> None:
         self.assertFalse(death_link_enabled({"slot_data_version": 1}))
+
+
+class TestInGameMessages(unittest.TestCase):
+    """T63 (E39): opt-in, placement neutral, a patch data key only when on."""
+
+    def test_default_off(self) -> None:
+        self.assertEqual(InGameMessages.default, 0)
+        self.assertIn("EXPERIMENTAL", InGameMessages.__doc__)
+        self.assertIn("experimental", InGameMessages.display_name)
+        self.assertIn("ingame_messages", PLACEMENT_NEUTRAL_OPTIONS)
+        multiworld, world = make()
+        self.assertIs(world.fill_slot_data()["ingame_messages"], False)
+        data = build_patch_data(multiworld, 1)
+        self.assertFalse(data.ingame_messages)
+        self.assertNotIn("ingame_messages", data.to_json())
+
+    def test_enabled(self) -> None:
+        multiworld, world = make(ingame_messages=True)
+        self.assertIs(world.fill_slot_data()["ingame_messages"], True)
+        data = build_patch_data(multiworld, 1)
+        self.assertIs(data.to_json()["ingame_messages"], True)
+        self.assertEqual(patch_data.from_json(data.to_json()), data)
+        self.assertFalse(data.death_link)
+
+    def test_together_with_death_link(self) -> None:
+        multiworld, _ = make(ingame_messages=True, death_link=True)
+        raw = build_patch_data(multiworld, 1).to_json()
+        self.assertIs(raw["ingame_messages"], True)
+        self.assertIs(raw["death_link"], True)
+
+    def test_same_seed_with_and_without(self) -> None:
+        for seed, options in ((1, {}), (7, {"starting_items": ["Morph Ball"]})):
+            with self.subTest(seed=seed, options=options):
+                results = []
+                for value in (False, True):
+                    multiworld = setup_multiworld(MP3World, seed=seed, options={**options, "ingame_messages": value})
+                    distribute_items_restrictive(multiworld)
+                    data = build_patch_data(multiworld, 1)
+                    results.append((
+                        {loc.name: loc.item.name for loc in multiworld.get_locations(1) if loc.item},
+                        dict(multiworld.local_early_items[1]),
+                        data.pickups,
+                        {key: value for key, value in data.to_json().items() if key != "ingame_messages"},
+                    ))
+                self.assertEqual(results[0], results[1])
+
+    def test_slot_data_values(self) -> None:
+        self.assertFalse(ingame_messages_enabled({"slot_data_version": 1}))
+        for value in (False, 0, None, "true", 2, 1.0):
+            self.assertFalse(ingame_messages_enabled({"ingame_messages": value}), value)
+        for value in (True, 1):
+            self.assertTrue(ingame_messages_enabled({"ingame_messages": value}), value)
+
+    def test_patch_data_rejects_other_types(self) -> None:
+        raw = build_patch_data(make()[0], 1).to_json()
+        for value in ("true", 1, None):
+            with self.subTest(value=value), self.assertRaises(patch_data.PatchDataError):
+                patch_data.from_json({**raw, "ingame_messages": value})
+        self.assertFalse(patch_data.from_json({**raw, "ingame_messages": False}).ingame_messages)
 
 
 if __name__ == "__main__":

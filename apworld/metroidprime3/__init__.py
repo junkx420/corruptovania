@@ -24,8 +24,9 @@ from .regions import GOAL_EVENT, START_NODES, Node, create_regions, starting_res
 from .settings import MP3Settings
 
 SLOT_DATA_VERSION = 1
-# Options that must not change the item placement (T57 DeathLink, T61 pickup colors, T65 pickup texts).
-PLACEMENT_NEUTRAL_OPTIONS = frozenset({"death_link", "colored_archipelago_items", "pickup_texts"})
+# Options that must not change the item placement (T57 DeathLink, T61 pickup colors, T63 in-game messages,
+# T65 pickup texts).
+PLACEMENT_NEUTRAL_OPTIONS = frozenset({"death_link", "colored_archipelago_items", "ingame_messages", "pickup_texts"})
 TRACKER_OPTIONS = ("starting_items", "trick_level", "trick_overrides", "start_inventory", "exclude_locations",
                    "death_link", "starting_location")
 
@@ -158,6 +159,7 @@ class MP3World(World):
             "starting_resources": starting_resources(self.starting_item_names),
             "tricks": dict(self.tricks),  # Effective trick levels (empty = none)
             "death_link": bool(self.options.death_link),  # T57, missing in older seeds = off
+            "ingame_messages": bool(self.options.ingame_messages),  # T63, missing in older seeds = off
             "options": {
                 "starting_items": sorted(self.options.starting_items.value),
                 "trick_level": self.options.trick_level.value,

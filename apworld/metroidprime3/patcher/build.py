@@ -19,7 +19,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from . import deathlink_hook, deflicker_pal, pickup_texts
+from . import deathlink_hook, deflicker_pal, message_hook, pickup_texts
 from . import seed_id as seed_id_lib
 from . import tools as tools_lib
 from .patch_data import PatchData
@@ -281,6 +281,11 @@ def patch_iso(
             deathlink_hook.region_for_game_id(game_id)  # before the long extraction
         except deathlink_hook.DeathLinkHookError as error:
             raise PatchToolError(str(error)) from error
+    if patch.ingame_messages:
+        try:
+            message_hook.region_for_game_id(game_id)  # before the long extraction
+        except message_hook.MessageHookError as error:
+            raise PatchToolError(str(error)) from error
     # Before extracting: may download the tools ZIP on first use (progress goes to the T23 window).
     tools_dir = Path(tools_dir or tools_lib.find_tools(progress=progress))
     toolchain = Toolchain.from_dir(tools_dir)
@@ -297,7 +302,7 @@ def patch_iso(
         paks.mkdir()
         files = extract / "DATA" / "files"
         main_dol = extract / "DATA" / "sys" / "main.dol"
-        total = (7 if optional_patches or pal_deflicker else 6) + int(patch.death_link)
+        total = (7 if optional_patches or pal_deflicker else 6) + int(patch.death_link) + int(patch.ingame_messages)
         step = 0
 
         def report(message: str) -> None:
@@ -352,6 +357,13 @@ def patch_iso(
             except deathlink_hook.DeathLinkHookError as error:
                 raise PatchToolError(str(error)) from error
 
+        if patch.ingame_messages:  # after DeathLink: its check expects this call site unchanged
+            report("Installing the in-game message hook in main.dol...")
+            try:
+                message_hook.install_hook_in_dol_file(main_dol, game_id)
+            except message_hook.MessageHookError as error:
+                raise PatchToolError(str(error)) from error
+
         report("Building ISO...")
         run_tool(wit_copy_command(toolchain, extract / "DATA", out))
     finally:
@@ -367,6 +379,8 @@ def patch_iso(
             raise PatchToolError(f"seed ID in output DOL is {read_back!r}, expected {patch.seed_id.hex()}")
         if patch.death_link and not deathlink_hook.has_hook(out_dol, game_id):
             raise PatchToolError("the DeathLink hook is missing in the output DOL")
+        if patch.ingame_messages and not message_hook.has_hook(out_dol, game_id):
+            raise PatchToolError("the in-game message hook is missing in the output DOL")
 
     return PatchResult(
         output=out,

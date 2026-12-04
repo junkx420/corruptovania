@@ -77,10 +77,11 @@ _STARTING_LOCATION_RE = re.compile(r"^custom [0-9a-f]{1,16} [0-9a-f]{1,16}$")
 _SEED_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 _REQUIRED_KEYS = {"format", "version", "seed_name", "slot", "player_name", "pickups"}
-# death_link (T56) is only written when true. Patch tools without the hook reject the file then (unknown key) instead of
-# building an ISO without it. Files without the key stay valid for old and new tools. pickup_texts (T65) works the same
-# way: only written when the option is on and the slot has a pickup with an item of another world.
-_OPTIONAL_KEYS = {"seed_id", "starting_items", "starting_location", "death_link", "pickup_texts"}
+# death_link (T56) and ingame_messages (T63) are only written when true. Patch tools without the hook reject the file
+# then (unknown key) instead of building an ISO without it. Files without the keys stay valid for old and new tools.
+# pickup_texts (T65) works the same way: only written when the option is on and the slot has a pickup with an item of
+# another world.
+_OPTIONAL_KEYS = {"seed_id", "starting_items", "starting_location", "death_link", "ingame_messages", "pickup_texts"}
 
 
 class PatchDataError(ValueError):
@@ -99,6 +100,7 @@ class PatchData:
     death_link: bool = False  # install the DeathLink hook (E33, docs/AP_DEATHLINK_T56.md)
     # T65: pickup index -> text data for pickups that show an Archipelago item (docs/AP_PICKUP_TEXTS_T65.md)
     pickup_texts: dict[int, PickupText] = dataclasses.field(default_factory=dict)
+    ingame_messages: bool = False  # install the message hook (E39, docs/AP_INGAME_MESSAGES_T63.md)
 
     def layout_string(self) -> str:
         return layout.layout_string_for_pickups(self.pickups)
@@ -119,6 +121,8 @@ class PatchData:
             data["death_link"] = True
         if self.pickup_texts:
             data["pickup_texts"] = pickup_texts.to_json(self.pickup_texts)
+        if self.ingame_messages:
+            data["ingame_messages"] = True
         return data
 
     def randomizer_patch_data(self) -> dict[str, Any]:
@@ -147,6 +151,7 @@ def build_patch_data(
     starting_location: str = STANDARD_STARTING_LOCATION,
     death_link: bool = False,
     texts: dict[int, PickupText] | None = None,
+    ingame_messages: bool = False,
 ) -> PatchData:
     """Patch data for one slot. ``pickups``: own item -> its item name, item of another world -> ``layout.AP_ITEM``."""
     data = PatchData(
@@ -159,6 +164,7 @@ def build_patch_data(
         starting_location=starting_location,
         death_link=death_link,
         pickup_texts=dict(texts or {}),
+        ingame_messages=ingame_messages,
     )
     validate(data)
     return data
@@ -198,6 +204,8 @@ def validate(data: PatchData) -> None:
         if data.pickups.get(index) not in layout.AP_ITEMS:
             raise PatchDataError(f"pickup text {index}: the pickup shows {data.pickups.get(index)!r}, "
                                  "not an Archipelago item (own items keep their texts)")
+    if not isinstance(data.ingame_messages, bool):
+        raise PatchDataError(f"ingame_messages must be true or false, got {data.ingame_messages!r}")
 
 
 def from_json(raw: dict[str, Any]) -> PatchData:
@@ -253,6 +261,7 @@ def from_json(raw: dict[str, Any]) -> PatchData:
         starting_location=raw.get("starting_location", STANDARD_STARTING_LOCATION),
         death_link=raw.get("death_link", False),
         pickup_texts=texts,
+        ingame_messages=raw.get("ingame_messages", False),
     )
     validate(data)
     return data

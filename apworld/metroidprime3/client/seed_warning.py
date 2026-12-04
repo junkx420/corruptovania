@@ -40,6 +40,7 @@ class SeedWarning:
     def __init__(self) -> None:
         self.enabled = True
         self.core_items: dict[int, str | None] = {}  # core location -> item delivered to this slot, if any
+        self.ingame_text = ""  # short form of the last warning for the HUD (T63)
         self.reset_visit()
 
     def reset_visit(self) -> None:
@@ -65,6 +66,7 @@ class SeedWarning:
                                else f"at least {requirement.minimum} missiles (have {amount})")
         self._evaluated = True
         if missing:
+            self.ingame_text = f"{seed.name}: the exit needs {' and '.join(missing)}"
             return (f"WARNING - LEVIATHAN SEED: {seed.name} exit requires {' and '.join(missing)}. "
                     "Get what you need before fighting the boss, or you may get stuck after the core pickup.")
         return None

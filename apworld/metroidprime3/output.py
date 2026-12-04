@@ -143,6 +143,7 @@ def build_patch_data(multiworld: MultiWorld, player: int) -> patch_data.PatchDat
         texts=pickup_texts(multiworld, player, pickups),  # T65: only with the option, else no key
         # T66: the patcher's "custom <world> <area>" of the slot's start (default: STANDARD_STARTING_LOCATION)
         starting_location=start_data.STARTS[multiworld.worlds[player].start_key]["starting_location"],
+        ingame_messages=bool(multiworld.worlds[player].options.ingame_messages),  # T63: message hook (E39)
     )
 
 
