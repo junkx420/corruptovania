@@ -1,4 +1,4 @@
-"""Record read-only T14 comparisons using the MP3 client's memory reader and flag finder."""
+"""Record read-only T14/T44 comparisons using the MP3 client's memory reader, flag finder and GameState selector."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from worlds.metroidprime3.client.checks import CheckDetector, LocationTable
 from worlds.metroidprime3.client.flag_block import DEFAULT_SCAN_RANGES, OFF_FLAGS, FlagBlockFinder
+from worlds.metroidprime3.client.flag_selector import resolve_rooted_block
 from worlds.metroidprime3.client.game import GameState, read_game_state
 from worlds.metroidprime3.client.memory import MEM2_SIZE, MEM2_START, DolphinMemory, MemoryAccessError, in_ram
 from worlds.metroidprime3.location_flags import FLAG_BLOCK_SIZE, WORLD_NAMES
@@ -84,9 +85,17 @@ def pointer_hits(memory: ReadOnlyMemory, targets: list[int], state: GameState) -
     return hits
 
 
+def rooted_fields(memory: ReadOnlyMemory, finder: FlagBlockFinder, state: GameState, table: LocationTable) -> dict:
+    """T44: the block the GameState world table selects for the current world, and its collected locations."""
+    rooted = resolve_rooted_block(memory, finder, state.game_state_pointer, state.world_id)
+    locations = sorted(table.collected(state.world_id, rooted.flags)) if rooted.flags is not None else None
+    return {"rooted": address(rooted.address), "rooted_record": address(rooted.record),
+            "rooted_reason": rooted.reason, "rooted_locations": locations}
+
+
 def game_state_refs(memory: ReadOnlyMemory, finder: FlagBlockFinder, state: GameState) -> dict | None:
-    """Compare the PAL GameState world table against the scanner's candidate addresses."""
-    if state.game_state_pointer is None or memory.version.dol.game_id != "RM3P01":
+    """Compare the GameState world table (PAL and NTSC-U Rev 0, T44) against the scanner's candidate addresses."""
+    if state.game_state_pointer is None:
         return None
     count, capacity, base = struct.unpack(">III", memory.read(state.game_state_pointer + 0x18, 12))
     entry_size = 0x38
@@ -116,6 +125,7 @@ def snapshot(memory: ReadOnlyMemory, finder: FlagBlockFinder, expected: bytes, a
     targets = finder.blocks.get(state.world_id, []) + finder.rejected.get(state.world_id, [])
     refs = pointer_hits(memory, sorted(targets), state) if args.references else None
     rooted_refs = game_state_refs(memory, finder, state) if args.references else None
+    rooted = rooted_fields(memory, finder, state, LocationTable())
     if not memory.verified_seed(expected) or read_game_state(memory) != state:
         emit("unstable_snapshot", event=args.event)
         return False
@@ -128,7 +138,7 @@ def snapshot(memory: ReadOnlyMemory, finder: FlagBlockFinder, expected: bytes, a
     encoded = {WORLD_NAMES[world]: {address(w): flags.hex() for w, flags in blocks.items()}
                for world, blocks in data.items()}
     emit("snapshot", event=args.event, **state_fields(state), candidates=candidates(finder), bytes=encoded,
-         scan_seconds=round(finder.last_scan_seconds, 4), references=refs, game_state_refs=rooted_refs)
+         scan_seconds=round(finder.last_scan_seconds, 4), references=refs, game_state_refs=rooted_refs, **rooted)
     return True
 
 
@@ -177,6 +187,8 @@ def watch(memory: ReadOnlyMemory, finder: FlagBlockFinder, expected: bytes, args
                 new = detector.update(collected)
                 if new:
                     emit("debounced", **summary(), locations=sorted(new), **state_fields(state))
+            if state.ingame and table.has_world(state.world_id):
+                sample.update(rooted_fields(memory, finder, state, table))
             if sample != previous:
                 emit("sample", **summary(), **sample)
                 previous = sample

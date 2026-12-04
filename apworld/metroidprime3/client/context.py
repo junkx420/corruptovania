@@ -24,6 +24,7 @@ from ..patcher.seed_id import make_seed_id
 from .checks import CheckDetector, LocationTable
 from .deathlink import MAX_POLL_INTERVAL, DeathLink
 from .flag_block import FlagBlockFinder
+from .flag_selector import SelectorShadow
 from .game import GameState, read_game_state
 from .give import ItemGiver
 from .goal import GoalDetector
@@ -72,6 +73,20 @@ class MP3CommandProcessor(ClientCommandProcessor):
             self.output(f"rejected (implausible) {self.ctx.table.world_name(world)}: "
                         + ", ".join(f"0x{a:08X}" for a in addresses))
         self.output(f"Scans: {finder.scan_count}, last {finder.last_scan_seconds:.2f} s")
+        for line in self.ctx.selector_shadow.status_lines():
+            self.output(line)
+
+    def _cmd_selector(self, value: str = "") -> None:
+        """GameState flag-block selector in shadow mode (T44): /selector on|off (no argument: status).
+        Shadow only: logs differences to the signature scan, the checks sent do not change."""
+        shadow = self.ctx.selector_shadow
+        if value.lower() in ("on", "1"):
+            shadow.enabled = True
+            shadow.reset()
+        elif value.lower() in ("off", "0"):
+            shadow.enabled = False
+        for line in shadow.status_lines():
+            self.output(line)
 
     def _cmd_seed(self) -> None:
         """Shows the result of the seed check (does the ISO belong to this slot?)."""
@@ -111,7 +126,7 @@ class MP3Context(CommonContext):
 
     def __init__(self, server_address: str | None, password: str | None, memory: MemoryAccess | None = None,
                  poll_interval: float = DEFAULT_POLL_INTERVAL, learning: bool = True,
-                 learning_log: str | None = None, confirm_polls: int = 2) -> None:
+                 learning_log: str | None = None, confirm_polls: int = 2, selector_shadow: bool = False) -> None:
         super().__init__(server_address, password)
         if memory is None:
             from .memory import DolphinMemory
@@ -125,6 +140,8 @@ class MP3Context(CommonContext):
             stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
             learning_log = Utils.user_path("logs", f"MP3Client_learning_{stamp}.jsonl")
         self.learning = LearningMode(self.table, learning_log, logger, enabled=learning)
+        self.selector_shadow = SelectorShadow(memory, self.finder, self.table, logger, enabled=selector_shadow,
+                                              record=self.learning.record)
         self.seed_check = SeedCheck()
         self.seed_warning = SeedWarning()
         self._olympus_warned = False
@@ -472,6 +489,7 @@ class MP3Context(CommonContext):
         self.finder.reset()
         self.detector.reset_pending()
         self.learning.reset()
+        self.selector_shadow.reset()
         self.giver.reset()
         self.goal.reset()
         self.current_world = None
@@ -525,6 +543,7 @@ class MP3Context(CommonContext):
                                 f"{self.table.world_name(state.world_id)}")
                 self.current_world = state.world_id
                 self.detector.reset_pending()
+                self.selector_shadow.reset()
             seed = self.update_seed_check()
             await self.poll_checks(state, seed.ok)
             if self.observe_goal(state):
@@ -565,14 +584,15 @@ class MP3Context(CommonContext):
                 logger.warning("WARNING - G.F.S. OLYMPUS: Collect both Olympus pickups before leaving. "
                                "You cannot return before the end.", extra={"compact_gui": True})
                 self._olympus_warned = True
-        if flag_read is None:
-            return  # block not found (yet), rescan is throttled
-        if seed_ok:
-            new = self.detector.update(collected)
-            if new:
-                await self.report_locations(new)
-        self.learning.update(state.world_id, flag_read.flags, state.item_percentage, state.inventory_valid,
-                             flag_read.blocks, flag_read.disagree)
+        if flag_read is not None:  # else: block not found (yet), rescan is throttled
+            if seed_ok:
+                new = self.detector.update(collected)
+                if new:
+                    await self.report_locations(new)
+            self.learning.update(state.world_id, flag_read.flags, state.item_percentage, state.inventory_valid,
+                                 flag_read.blocks, flag_read.disagree)
+        # T44 shadow selector: runs after the checks were reported and only logs (off by default)
+        self.selector_shadow.observe(state.world_id, state.game_state_pointer, flag_read)
 
     async def dolphin_sync_loop(self) -> None:
         logger.info("Starting Dolphin connection. Status: /dolphin")
@@ -603,6 +623,9 @@ def main(*args: str) -> None:
                         help=f"poll interval in seconds (default {DEFAULT_POLL_INTERVAL})")
     parser.add_argument("--no-learning", action="store_true", help="turn off the learning mode (E19)")
     parser.add_argument("--learning-log", default=None, help="path of the learning mode log file (JSON lines)")
+    parser.add_argument("--flag-selector-shadow", action="store_true",
+                        help="T44: also resolve the flag block through the GameState world table and log differences "
+                             "to the signature scan (shadow only, the checks sent do not change)")
     parser.add_argument("url", nargs="?", help="Archipelago URL archipelago://name:pass@host:port")
     parsed = parser.parse_args(args)
     from CommonClient import handle_url_arg
@@ -610,7 +633,8 @@ def main(*args: str) -> None:
 
     async def _main() -> None:
         ctx = MP3Context(parsed.connect, parsed.password, poll_interval=parsed.poll_interval,
-                         learning=not parsed.no_learning, learning_log=parsed.learning_log)
+                         learning=not parsed.no_learning, learning_log=parsed.learning_log,
+                         selector_shadow=parsed.flag_selector_shadow)
         if parsed.name:
             ctx.auth = parsed.name
         logger.info(f"Learning mode {'on' if ctx.learning.enabled else 'off'}, log file: {ctx.learning.log_path}")
