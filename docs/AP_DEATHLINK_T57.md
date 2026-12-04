@@ -147,7 +147,7 @@ Received and dropped lines are limited to four in ten seconds. The rest is count
 | Opt-out | old seed without key, explicit false, malformed values, state machine without option reads nothing, option withdrawn for the same slot, switch to a slot without DeathLink |
 | Local death | one death one send, every frame phase of the shortest window, poll interval limit, energy irrelevant, bit before timer, timer before bit, death in cutscene and cockpit of the same life, armed through pause and scan, not armed yet, never armed without open gates, client start during the death, player vanishes, other player state or world, dying savestates (frame jump forwards and backwards), dying savestate with a fitting frame counter, gap without polls, offline death not sent later, failed send not repeated, no second send while dead (event refused as dying), a death that never ends, death undone by a savestate |
 | Incoming | applied once and never sent, order of the writes, IDs (nonzero, unused, not the last one), 25 closed gates on this and on the previous poll, frame counter stands still or runs too fast, state changes right before the write, pending request withdrawn in pause, scan text, loading, title and a stopped emulator, hook count just restarted, expired by the hook, half-written request (0, 1, 2 writes), interrupted after the ID, `result` 1 not final, `result` 1 that never ends, `result` 2 with a delayed and with a much later death, fired between the two reads, Hypermode death with late timer, taken right before the withdrawal, withdrawal settles, two events close together, event and native death at the same time, native death with a request open, death while the withdrawal settles, duplicates, own event back (also interleaved), own event after a new alias, own name, malformed data, old event, flood |
-| Rollback | pending savestate after the death (loaded at once and spread over polls), with fitting frames, in a paused emulator, of the still open request, of another timeline while one is open, refire right before the client clears it, savestate loaded between the two reads, older `last_id`, open request and a similar state, emulator reset with and without open request, living savestate, dying savestate of a remote death with fitting frames, time base wrap, long pause is no rollback |
+| Rollback | pending savestate after the death (loaded at once and spread over polls), loaded during Game Over (T60: running, paused, count restarted), with fitting frames, in a paused emulator, of the still open request, of another timeline while one is open, refire right before the client clears it, savestate loaded between the two reads, older `last_id`, open request and a similar state, emulator reset with and without open request, living savestate, dying savestate of a remote death with fitting frames, time base wrap, long pause is no rollback |
 | Connection | emulator lost with an open request, emulator lost and a death meanwhile (request and native), server lost with an open request, after the hook took it, after the hook disappeared, with unreachable memory, with a waiting event, event without server, dropped poll, unreadable game state, client end, cancelled task, unexpected error, client restart with an open request (alive and killed), restart while the hook takes it, hook takes it right before the restarted client clears it, lease without client, switch to another slot, message only once |
 | Items (E31) | refill without death, remote death between grant and refill, tank already in the save, dropped event keeps the refill, event dropped at once does not delay it, request without effect keeps it, tank received while a request is open, native death between grant and refill, Continue with identical pointers, death between the step and the refill (bit, timer), event between the step and the refill, restored request right before the refill, no items while dead, without hook as before |
 | Ending | Phaaze, death while the world changes to Phaaze, hook refuses Phaaze on its own, goal detected in this session, goal known to the server, goal reported later, goal while a request is open, goal between event and poll, goal detected offline, goal of another slot |
@@ -219,6 +219,57 @@ PrimeHack 1.0.9 on PAL `RM3P01` with Deflicker, ISOs built with `open_patch.make
 | 11–16 | not run | Point 11 needs a save with Hypermode. 12 to 16 were not run (E37). |
 
 **Setup finding (new T59).** `dolphin-memory-engine` 1.3.1 looks only for `Dolphin.exe`, `DolphinQt2.exe` and `DolphinWx.exe`. PrimeHack 1.0.9 as downloaded on this machine is `PrimeHack.exe`, so the client reported *Dolphin/PrimeHack not found* until a copy of the emulator folder with the executable renamed to `Dolphin.exe` was used. Players with that file name hit the same problem; the player guide does not mention it. **Resolved in T59:** the client now sets DME's `DME_DOLPHIN_PROCESS_NAME` for `PrimeHack.exe` before its first hook ([AP_CLIENT.md section 1.1](AP_CLIENT.md#11-finding-the-emulator-t59)); not yet checked live.
+
+## T60: offline preparation (2026-12-03)
+
+Nothing in this section ran in an emulator. It prepares the NTSC-U run and settles the point 6 finding as far as the logs allow.
+
+### Point 6 finding: no refire after a load during Game Over
+
+**Verdict: expected and safe, no defect in the hook or the client.** No code was changed.
+
+- A savestate load replaces MEM1 and MEM2, including the mailbox, the frame counter, `gate_frames` and `gate_time`. What was on screen before the load (Game Over or play) cannot reach the hook. The client state (*dead* during Game Over, *armed* in play) does not change what the client writes: in both states a restored `request_id` is unexpected, so the client withdraws it at its next poll (`_unexpected`, `_rollback`).
+- So whether the restored request refires depends only on who runs first after the load: the hook, on the first counted gated frame (about 17 ms), or the client's next poll (up to 0.5 s). E35 (2) says the request *may* fire once more; both outcomes are allowed.
+- The PAL logs show the client won in case (a). The hold state had `last_id 0x8fe71b5c`. The peer death applied before the load used a newer ID, and after the load `last_id` read `0x8fe71b5c` again with `request_id 0`: the state was loaded, and the request `0xde9b24ff` was neither fired (`de9b24ff/1` or `/3`) nor expired (`/4`). The client cleared it. In case (b) the watch shows the opposite order: `count=30` after the load and `de9b24ff/1` in the same 0.34 s, before the client's clear.
+- The hook therefore had no counted gated frame between the load and the client's poll in case (a). Two causes fit: the emulator was not running frames at the load (Dolphin keeps its pause through a load, for example after *Pause on Focus Loss* when the operator switched windows), or the first frames did not count (H10 restarts the count after more than 0.25 s of time base, and 30 new frames take as long as one poll). The logs cannot tell which; the watch was not running.
+- Both paths are safe: nothing is sent (the death of a restored request is never a local death), the line ends clear, and the next own death is sent again.
+
+Regression scenario: `Rollback.test_pending_savestate_loaded_during_game_over` in [test_client_deathlink.py](../apworld/metroidprime3/test/test_client_deathlink.py), on both regions, with a foreign ID as made by the probe's `hold`, loaded during the Game Over of a local death in three variants: emulator running (refires once), emulator paused at the load (client withdraws first, no refire), first frame not counted (client withdraws first, no refire). Each checks: no send, clear line, armed again, next death sent.
+
+### T60 checklist (NTSC-U)
+
+Same seed and folders as T57b (`t57b` next to the repositories, see its `RUNBOOK.md`). ISO `iso_ntsc_dl\Samus_dl.iso` exists (MP3Update and Disable Deflicker, with the hook). Until T59 lands, use the emulator copy `t57b\primehack\Dolphin.exe` (PrimeHack renamed). In PowerShell first:
+
+```powershell
+$AP = "C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\Archipelago"; $T = "C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\t57b"; $L = "C:\Users\Apexios\Documents\AI\Projekte\MP3 Archi\corruptovania\apworld\tools\live"
+```
+
+| # | Do | Expect |
+| --- | --- | --- |
+| a | Only if the ISO is missing: `$AP\host.yaml` `metroidprime3_options.iso_file` to the NTSC-U disc, `output_folder` to `$T\iso_ntsc_dl`, then `& "$AP\.venv\Scripts\python.exe" "$AP\Launcher.py" "$T\iso_ntsc_dl\Samus_dl.apmp3" -- --nogui` | `Samus_dl.iso` built, disc untouched |
+| b | Server: `& "$AP\.venv\Scripts\python.exe" "$AP\MultiServer.py" --host 127.0.0.1 --port 38281 "$T\seed_dl\AP_80570807191215642165.zip"` | Room on `127.0.0.1:38281` |
+| c | Peer: `& "$AP\.venv\Scripts\python.exe" "$L\deathlink_peer.py" --log "$T\logs\peer_ntsc.log"` | Connected as Finder with the tag |
+| d | Client: `cd $AP; & ".venv\Scripts\python.exe" Launcher.py "Metroid Prime 3 Client" -- --name Samus archipelago://127.0.0.1:38281` | Logged in, tags `AP` only |
+| e | Emulator: `& "$T\primehack\Dolphin.exe" -u "$T\profile_ntsc" -e "$T\iso_ntsc_dl\Samus_dl.iso"`. Once: CPU Clock Override off, *Pause on Focus Loss* off. | Game boots |
+| 1 | Watch the client until the game runs | *DeathLink is active* once, one tag change on the server |
+| 2 | Die standing, Continue, die in Morph Ball | One `Bounced` at the peer per death |
+| 3 | In play, peer: `d` | Death, red Game Over, no echo at the peer, Continue, control |
+| 4 | Peer `d` in pause, map, scan text, cockpit, a cutscene, title menu, loading | Dropped with the matching reason, nothing afterwards |
+| 10 | In play, peer: `c 81023` then at once `d` | Death applied, no refill while dying; after Continue one tank and one refill |
+| 6a | Client closed, emulator paused in play: `& "$AP\.venv\Scripts\python.exe" "$L\deathlink_mailbox_probe.py" --game-id RM3E01 --seed-id 68ef327bfdef91b57ac7697527a0d954 --deflicker on --log-dir "$T\logs" hold --seconds 120`, save slot 3 when told, wait for the end, resume, start the client again | Probe prints the ID and `withdrawn: true` |
+| 6b | Second window: `& "$AP\.venv\Scripts\python.exe" "$L\deathlink_mailbox_probe.py" --game-id RM3E01 --seed-id 68ef327bfdef91b57ac7697527a0d954 --deflicker on --log-dir "$T\logs" watch --seconds 600` | Read-only lines |
+| 6c | Peer `d`; during the Game Over load slot 3 **without pausing** | Refire (`last=<ID>/1`, then `/3`) or none; either way nothing sent, `req=00000000` within 0.5 s |
+| 6d | Continue, pause the emulator, load slot 3, wait 2 s, resume | No refire, client *savestate or reset detected*, nothing sent |
+
+Logs: `$T\logs` (peer, probe). Tile 24 (`81023`) gives Samus an Energy Tank; Tile 20 was used on PAL. Points 8, 11 to 16 stay in T60 but are not part of this run.
+
+### Open decisions: recommendation
+
+For the project lead; not decided here.
+
+1. **Minimum world version 0.5.0.** Recommend yes: the current `world_version` is 0.4.2, DeathLink adds an option and a slot data key, so a minor step fits. The guide and the example YAML then name 0.5.0, raised together with the release.
+2. **Keep the time base check.** Recommend keep. It caught savestates with a fitting frame counter offline, and its only cost is that a fast-forward above twice the speed disarms (nothing sent, events dropped). Add one guide line: no fast-forward while DeathLink is on. Revisit only if NTSC-U shows a disarm in normal play.
+3. **1.5 s event age, 0.5 s poll interval.** Recommend keep for 0.5.0. PAL applied peer deaths 0.5 to 0.6 s after receipt and dropped none for age. Tune only after the frame time measurement (point 14) shows a cost.
 
 ## Open decisions
 
