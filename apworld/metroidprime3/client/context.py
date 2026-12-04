@@ -1,5 +1,5 @@
 """Metroid Prime 3 Client: CommonClient + Dolphin, location checks and learning mode (T06), item giving and seed check
-(T07, T18 part 2), DeathLink (T57).
+(T07, T18 part 2), DeathLink (T57), in-game messages (T63).
 
 Start and usage: docs/AP_CLIENT.md.
 """
@@ -19,7 +19,7 @@ from NetUtils import ClientStatus
 
 from ..items import BASE_ID, GAME_NAME, item_name_to_id
 from ..location_flags import LOCATION_FLAGS
-from ..options import death_link_enabled
+from ..options import death_link_enabled, ingame_messages_enabled
 from ..patcher.seed_id import make_seed_id
 from .checks import CheckDetector, LocationTable
 from .deathlink import MAX_POLL_INTERVAL, DeathLink
@@ -31,6 +31,7 @@ from .inventory import (DEFAULT_STARTING_ITEMS, ITEM_EFFECTS, START_INVENTORY_LO
                         slot_label, slot_starting_items)
 from .learning import LearningMode
 from .memory import ConnectionLost, ConnectStatus, MemoryAccess, MemoryAccessError
+from .messages import InGameMessages, Kind
 from .seed_check import SeedCheck, SeedCheckResult, SeedStatus
 from .seed_warning import CORE_LOCATIONS, SeedWarning
 
@@ -130,6 +131,7 @@ class MP3Context(CommonContext):
         self._olympus_warned = False
         self.giver = ItemGiver(memory, logger)
         self.deathlink = DeathLink(memory, logger)
+        self.messages = InGameMessages(memory, logger)
         self.goal = GoalDetector()
         self.goal_detected = False  # end sequence seen in this client session (T17)
         self.slot_data: dict[str, Any] = {}
@@ -158,6 +160,7 @@ class MP3Context(CommonContext):
             self.deathlink.configure(death_link_enabled(self.slot_data), getattr(self, "connected_identity", None))
             if self.deathlink.enabled:
                 self.set_notify(self._client_status_key)
+            self.messages.configure(ingame_messages_enabled(self.slot_data), getattr(self, "connected_identity", None))
             version = self.slot_data.get("slot_data_version")
             if version != SUPPORTED_SLOT_DATA_VERSION:
                 logger.warning(f"slot_data_version {version}, this client knows {SUPPORTED_SLOT_DATA_VERSION}.")
@@ -183,7 +186,8 @@ class MP3Context(CommonContext):
             # matches this seed/slot (T18). The check runs in the next ingame poll.
             self.watcher_event.set()
         elif cmd == "ReceivedItems":
-            self.announce_received_items()
+            # Index 0 is the full list after connecting: those items were received before, no in-game text for them.
+            self.announce_received_items(ingame=args.get("index", 0) > 0)
         elif cmd == "LocationInfo":
             for location_id in CORE_LOCATIONS & self.locations_info.keys():
                 scout = self.locations_info[location_id]
@@ -208,9 +212,10 @@ class MP3Context(CommonContext):
             elif name not in ITEM_EFFECTS:
                 logger.error(f"Item {name!r}: no effect known to the client, it will not be given in the game.")
 
-    def announce_received_items(self) -> None:
+    def announce_received_items(self, ingame: bool = False) -> None:
         """Announces every newly received item once in the client window (name, from whom, where). After a reconnect
-        the server sends the list from the start; entries already announced are not repeated."""
+        the server sends the list from the start; entries already announced are not repeated. With ``ingame`` items
+        of other players also get an in-game message (T63)."""
         items = self.items_received
         if len(items) <= self._announced:
             return
@@ -230,7 +235,34 @@ class MP3Context(CommonContext):
             except Exception:  # noqa: BLE001 - data package missing: leave out the location
                 pass
             logger.info(f"Received: {name} from {sender}{where}")
+            if ingame and item.player != self.slot:
+                self.messages.add(f"Received {name} from {sender}", Kind.RECEIVED)
         self._announced = len(items)
+
+    def on_print_json(self, args: dict) -> None:
+        super().on_print_json(args)
+        try:
+            self._message_for_sent_item(args)
+        except Exception as exc:  # noqa: BLE001 - an exception here would close the server connection
+            logger.debug(f"In-game messages: {exc}")
+
+    def _message_for_sent_item(self, args: dict) -> None:
+        """T63: "Sent X to P" for an item of this slot that went to another player."""
+        if args.get("type") != "ItemSend" or not self.messages.enabled:
+            return
+        item, receiving = args.get("item"), args.get("receiving")
+        if isinstance(item, dict):
+            finder, item_id = item.get("player"), item.get("item")
+        else:
+            finder, item_id = getattr(item, "player", None), getattr(item, "item", None)
+        if finder != self.slot or not isinstance(receiving, int) or receiving == self.slot:
+            return
+        info = self.slot_info.get(receiving)
+        if info is not None and self.slot in getattr(info, "group_members", ()):
+            return  # an item link this slot belongs to: it comes back as a received item
+        name = self.item_names.lookup_in_slot(item_id, receiving)
+        receiver = self.player_names.get(receiving, f"player {receiving}")
+        self.messages.add(f"Sent {name} to {receiver}", Kind.SENT)
 
     def make_gui(self):
         ui = super().make_gui()
@@ -253,6 +285,7 @@ class MP3Context(CommonContext):
         if not new:
             return set()
         self.locations_checked |= new
+        self.messages.location_checked()
         for location_id in sorted(new):
             index = location_id - self.table.base_id
             logger.info(f"Location {index} collected: {self.table.names.get(index, location_id)}")
@@ -441,6 +474,19 @@ class MP3Context(CommonContext):
         else:
             logger.info("DeathLink is active." if wanted else "DeathLink is not active.")
 
+    # ---- in-game messages (T63, docs/AP_INGAME_MESSAGES_T63.md) ------------------------------------------------- #
+
+    def poll_messages(self) -> None:
+        """Last in every poll. A failed read only costs this message step, never the rest of the poll."""
+        if not self.messages.enabled or not self.memory.connected:
+            return
+        identity = self.seed_identity()
+        try:
+            self.messages.step(make_seed_id(*identity) if identity else None)
+        except Exception as exc:  # noqa: BLE001 - an optional feature must never end the poll or the connection
+            logger.debug(f"In-game messages: poll dropped: {exc!r}")
+            self.messages.connection_lost()
+
     # ---- Dolphin loop ------------------------------------------------------------------------------------------ #
 
     def _status(self, message: str, level: int = logging.INFO) -> None:
@@ -465,6 +511,7 @@ class MP3Context(CommonContext):
         goal = "sent" if self.finished_game else ("detected, not sent yet" if self.goal_detected else "not reached")
         lines.append(f"Goal ({self.goal.goal_event}): {goal}, end sequence seen {self.goal.detections} time(s)")
         lines.append(self.deathlink.status())
+        lines.append(self.messages.status())
         return "\n".join(lines)
 
     def _leave_game(self) -> None:
@@ -482,6 +529,7 @@ class MP3Context(CommonContext):
         started = time.monotonic()
         delay = await self._poll_once()
         await self.sync_death_link_tag()
+        self.poll_messages()
         if self.deathlink.ready:  # the death sequence must not fall between two polls
             delay = min(delay, max(MAX_POLL_INTERVAL - (time.monotonic() - started), 0.05))
         return delay
@@ -493,6 +541,7 @@ class MP3Context(CommonContext):
             self._leave_game()
             self.seed_warning.reset_visit()
             self.deathlink.connection_lost()
+            self.messages.connection_lost()
             self.game_state = None
             result = self.memory.connect()
             if result.status is not ConnectStatus.CONNECTED:
@@ -504,6 +553,7 @@ class MP3Context(CommonContext):
             if not self.memory.check_game_id():
                 self._leave_game()
                 self.deathlink.connection_lost()
+                self.messages.connection_lost()
                 self._status(f"Game ID changed ({self.memory.last_game_id!r}). Disconnected, nothing will be "
                              f"written.", logging.ERROR)
                 return RECONNECT_DELAY
@@ -536,12 +586,14 @@ class MP3Context(CommonContext):
                 warning = self.seed_warning.observe(self.memory, state)
                 if warning:
                     logger.warning(warning, extra={"compact_gui": True})
+                    self.messages.add(self.seed_warning.ingame_text, Kind.WARNING)
             await self.send_goal()
             return self.poll_interval
         except ConnectionLost as exc:
             self.memory.disconnect()
             self._leave_game()
             self.deathlink.connection_lost()
+            self.messages.connection_lost()
             self._status(f"Lost connection to Dolphin ({exc}). Next attempt in {RECONNECT_DELAY:.0f} s.",
                          logging.WARNING)
             return RECONNECT_DELAY
@@ -564,6 +616,7 @@ class MP3Context(CommonContext):
                    for index in OLYMPUS_PICKUPS):
                 logger.warning("WARNING - G.F.S. OLYMPUS: Collect both Olympus pickups before leaving. "
                                "You cannot return before the end.", extra={"compact_gui": True})
+                self.messages.add("Olympus: collect both pickups before you leave", Kind.WARNING)
                 self._olympus_warned = True
         if flag_read is None:
             return  # block not found (yet), rescan is throttled
@@ -583,6 +636,7 @@ class MP3Context(CommonContext):
                 except Exception:  # noqa: BLE001 - the loop must never die
                     logger.error("Unexpected error in the Dolphin loop:\n" + traceback.format_exc())
                     self.deathlink.close("the client had an error")
+                    self.messages.close()
                     self.memory.disconnect()
                     self._leave_game()
                     delay = RECONNECT_DELAY
@@ -592,6 +646,7 @@ class MP3Context(CommonContext):
                     pass
         finally:
             self.deathlink.close("the client was closed")  # also if the task is cancelled
+            self.messages.close()
         self.learning.flush()
 
 

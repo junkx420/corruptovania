@@ -1,5 +1,5 @@
 """Options of the Metroid Prime 3 APWorld: Archipelago's standard options plus starting items and tricks (E23, T31) and
-DeathLink (E30-E36, T57)."""
+DeathLink (E30-E36, T57), pickup colors (E38, T61) and in-game messages (E39, T63)."""
 
 from __future__ import annotations
 
@@ -129,9 +129,27 @@ class ColoredArchipelagoItems(Toggle):
     display_name = "Colored Archipelago Items (experimental)"
 
 
+class InGameMessages(Toggle):
+    """EXPERIMENTAL. Shows short texts in the game's HUD: items you receive ("Received X from Player"), items you
+    send to other players, and the client's warnings (Leviathan seeds, Olympus). The client also prints all of them in
+    its window as before.
+
+    The patch tool builds a small change into your ISO for this. Patch tools without this option refuse the patch
+    file. A text appears only in normal play, after any other text on the HUD has ended; if that does not happen soon
+    enough it is skipped.
+    """
+    display_name = "In-Game Messages (experimental)"
+
+
 def death_link_enabled(slot_data: Mapping[str, Any]) -> bool:
     """``death_link`` of a slot. Seeds from before T57 have no such key. Everything except true and 1 means off."""
     value = slot_data.get("death_link", False)
+    return isinstance(value, int) and value == 1
+
+
+def ingame_messages_enabled(slot_data: Mapping[str, Any]) -> bool:
+    """``ingame_messages`` of a slot (T63). Seeds from before T63 have no such key. Only true and 1 mean on."""
+    value = slot_data.get("ingame_messages", False)
     return isinstance(value, int) and value == 1
 
 
@@ -142,3 +160,4 @@ class MP3Options(PerGameCommonOptions):
     trick_overrides: TrickOverrides
     death_link: MP3DeathLink
     colored_archipelago_items: ColoredArchipelagoItems
+    ingame_messages: InGameMessages

@@ -85,5 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  player    {data.player_name} (slot {data.slot}, seed {data.seed_name})")
     if data.death_link:
         print("  DeathLink hook installed")
+    if data.ingame_messages:
+        print("  in-game message hook installed")
     print("  start     Combat Visor, " + ", ".join(patch_data.starting_item_names(data.starting_items)))
     return 0

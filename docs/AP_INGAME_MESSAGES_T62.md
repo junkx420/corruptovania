@@ -9,6 +9,14 @@ PrimeHack.
 Regions: PAL `RM3P01` Rev 0 and NTSC-U `RM3E01` Rev 0, as in all DeathLink documents. Addresses are given as
 PAL / NTSC-U.
 
+**T63 corrections** (static re-check of both DOLs, `AP_INGAME_MESSAGES_T63.md` "Static check"): the PAL memo timer is
+`hud+0x264` (NTSC-U `hud+0x260`; PAL `hud+0x260` is a u8 flag); info `0x14` is the text scale and must be set (1.2 as
+in the game's own memos); the text pane keeps two more shallow references to the buffer (`pane+0x68`, `pane+0x74`), so
+the buffer must stay unchanged until the memo timer is 0, not only for the display time; the invalid asset ID is
+verified as `FFFFFFFF FFFFFFFF` (static initializer); a type 0 memo reads only info `0x00`, `0x04`, `0x0C`, `0x10`,
+`0x14` and `0xE0`. T63 implemented mechanism A at a separate site in the player tick (the `bl` 16 bytes after the
+DeathLink site), not A1 or A2. The text below is left as T62 wrote it except for the timer offsets.
+
 ## 1. How pickups show their text today (patcher)
 
 Vanilla and randomized pickups do not call a text function themselves. Each pickup location in an area's script layer
@@ -78,7 +86,7 @@ run.
 | **`DisplayHudMemo(const wstring&, const SHudMemoInfo&)`**, static wrapper | `0x801C72E0` | `0x801C6480` | verified. Returns if `g_SamusHud` is 0, else tail call to the member. NTSC-U matches the open-prime-rando lead. |
 | `CSamusHud::DisplayHudMemo` (cancels a deferred hint memo at `hud+0x46C`, then the core) | `0x801C7E7C` | `0x801C6F40` | verified |
 | Memo core (switch on memo type, sets the text pane) | `0x801C8930` | `0x801C79F4` | verified |
-| Memo update, per frame (timer `hud+0x260`, deferred `hud+0x46C`, queue `hud+0x370`) | `0x801C94C0` | `0x801C84A4` | verified |
+| Memo update, per frame (timer PAL `hud+0x264` / NTSC-U `hud+0x260`, deferred `hud+0x46C`, queue `hud+0x370`) | `0x801C94C0` | `0x801C84A4` | verified |
 | `DeferHintMemo(strg id, index, info)` | `0x801C7304` | `0x801C64A4` | verified, only the hint system calls it |
 | `HudIsActiveMessageShown()` (`hud+0x614`) | `0x801C73B4` | `0x801C6554` | verified |
 | `SHudMemoInfo` constructor (`0xE8` bytes) | `0x800CF884` | `0x800CF3C0` | verified |
@@ -122,12 +130,12 @@ The loader confirms the patcher's property IDs: `0x9182250C` STRG asset, `0x4AB3
 
 | Offset | Meaning | Conf. |
 | --- | --- | --- |
-| `0x00` | display time in seconds; copied to `hud+0x260` and counted down per frame | verified |
+| `0x00` | display time in seconds; copied to the memo timer (PAL `hud+0x264`, NTSC-U `hud+0x260`) and counted down per frame | verified |
 | `0x04` | type: 0 status memo (text pane), 1/2 "active message" widgets (priority-gated, 2 has a one-slot queue), 3/4 hint memo | values verified, names likely |
 | `0x08` | priority | verified |
 | `0x0C` | bool, 1 in simple callers (likely "clear window") | likely |
 | `0x10` | bool passed to the text reveal (likely "fade-in text") | likely |
-| `0x14` | float for pane colour or alpha | guess |
+| `0x14` | text scale (1.2 in the game's memos; T63) | verified |
 | `0x18`–`0xB4` | optional sub-struct, present flag at `0xB4` | verified |
 | `0xB8` | `rstl::string`, empty in simple callers | verified |
 | `0xC8` / `0xD0` | asset IDs of a CAUD sound and a TXTR icon; invalid ID in simple callers | verified |
@@ -192,7 +200,7 @@ Hook body, per frame:
 1. Mailbox: `request_id != last_id`, `request_check == request_id ^ magic`, request not older than its lease
    (e.g. 60 counted frames, as E35). Otherwise return.
 2. Gates (see below). On failure write `result = gate failed` and keep the request until its lease ends.
-3. Busy check: `hud+0x260` (memo timer) must be 0, so the hook never cuts off a vanilla "acquired" text or a previous
+3. Busy check: the memo timer (PAL `hud+0x264`, NTSC-U `hud+0x260`) must be 0, so the hook never cuts off a vanilla "acquired" text or a previous
    AP message. Also skip while `HudIsActiveMessageShown()` and while a deferred hint memo is pending (`hud+0x46C`),
    because the call would cancel it.
 4. Build a non-owned `wstring {buf, 0, len}` and an `0xE8`-byte info on the stack (zeroed, then time, type 0,
@@ -275,7 +283,7 @@ DeathLink frame; T56 measured enough room at the player tick.
 | Risk | Mitigation |
 | --- | --- |
 | HUD pane or HUD missing in cutscenes, map, pause, elevators (unknown) | hook checks `g_SamusHud` and `hud+0x22C`; live test list 8.2 |
-| An AP message replaces a vanilla "acquired" text or cancels a pending hint memo | busy checks on `hud+0x260`, `hud+0x614`, `hud+0x46C`; client delay after a check |
+| An AP message replaces a vanilla "acquired" text or cancels a pending hint memo | busy checks on the memo timer, `hud+0x614`, `hud+0x46C`; client delay after a check |
 | Buffer changed while the HUD still references it | client waits for `last_id` plus display time before writing again; hook rejects a request while its own memo is up |
 | Calling from the player tick or HUD update is a context the game never used for memos | live test; A2 is closer to the HUD's own code |
 | Unknown info fields (`0x0C`, `0x10`, `0x14`, `0xD8`–`0xE0`) produce no sound, wrong colour or no fade | copy the values of a vanilla type 0 caller; live test |

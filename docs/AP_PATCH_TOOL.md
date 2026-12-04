@@ -117,6 +117,8 @@ One data set per MP3 slot. `generate_output` (T05b, `output.py`) creates it with
 | `pickups` | yes | exactly the keys `"1"` … `"99"` (pickup index = AP location ID − base, SPEC E13). Value = name of the **displayed** item: own item → its item name (as in `data/items.py`, e.g. `"Progressive Beam"`, `"Energy Cell 3"`), item of another world → `"Archipelago Item"` (letter `A`, T16), or with the YAML option `colored_archipelago_items` (T61, E38) `"Archipelago Item (Progression)"` / `"(Useful)"` / `"(Filler)"` (letters `E` / `F` / `G`, recolored model, [T61](AP_ITEM_MODELS_T61.md)) |
 | `starting_items` | no | starting inventory in patcher format `custom <43 hex digits>`. Default = starter preset (see below) |
 | `starting_location` | no | starting location `custom <world asset ID> <room asset ID>` (hex). Default = G.F.S. Valhalla, Docking Bay 5 |
+| `death_link` | no | `true`: install the DeathLink hook in `main.dol` ([T56](AP_DEATHLINK_T56.md)). Written only when true |
+| `ingame_messages` | no | `true`: install the in-game message hook in `main.dol` ([T63](AP_INGAME_MESSAGES_T63.md)), after the DeathLink hook if both are set. Written only when true, so seeds without the option keep the same `.apmp3` and DOL |
 | `_…` | no | keys starting with `_` are comments and are ignored. All other unknown keys → error |
 
 Allowed item names: every name that has exactly one letter in the letter table (`layout.DISPLAYABLE_ITEMS`),

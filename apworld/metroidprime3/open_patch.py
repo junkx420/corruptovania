@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from queue import Empty, SimpleQueue
 
-from .patcher import build, deathlink_hook, patch_data, seed_id
+from .patcher import build, deathlink_hook, message_hook, patch_data, seed_id
 
 logger = logging.getLogger("MetroidPrime3Patch")
 
@@ -76,6 +76,8 @@ def is_up_to_date(out: Path, data: patch_data.PatchData, tools: Path | None, iso
             return False
         if not deathlink_hook.state_matches(dol, version.game_id, data.death_link):
             return False  # same seed generated again with the other DeathLink setting, or another hook version
+        if not message_hook.state_matches(dol, version.game_id, data.ingame_messages):
+            return False  # the same for the in-game messages (T63)
         if iso.exists() and build.read_game_id(iso) != version.game_id:
             return False
         if version.game_id in build.SUPPORTED_GAME_IDS:

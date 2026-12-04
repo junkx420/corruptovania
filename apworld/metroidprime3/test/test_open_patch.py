@@ -16,7 +16,8 @@ class TestOpenPatch(unittest.TestCase):
     def setUp(self) -> None:
         self.patch_file = Path("seed.apmp3")
         self.output = self.patch_file.with_suffix(".iso")
-        self.data = SimpleNamespace(player_name="Samus", slot=1, seed_name="Seed", seed_id=bytes(16), death_link=False)
+        self.data = SimpleNamespace(player_name="Samus", slot=1, seed_name="Seed", seed_id=bytes(16), death_link=False,
+                                     ingame_messages=False)
         self.result = SimpleNamespace(output=self.output, game_id="RM3P01", seed_id=self.data.seed_id)
         manifest = {"player_name": "Samus", "server": "localhost:1234"}
         self.options = SimpleNamespace(iso_file="original.iso", tools_folder="", output_folder="")
@@ -127,8 +128,15 @@ class TestOpenPatch(unittest.TestCase):
         self.launch_client.assert_called_once_with("--connect", "localhost:1234", "--name", "Samus")
 
     def test_matching_seed_without_the_hook_is_rebuilt(self) -> None:
+        for option in ("death_link", "ingame_messages"):
+            with self.subTest(option=option):
+                self.patch_iso.reset_mock()
+                setattr(self.data, option, True)
+                self._rebuilt_without_hook()
+                setattr(self.data, option, False)
+
+    def _rebuilt_without_hook(self) -> None:
         self.output_exists.return_value = True
-        self.data.death_link = True
         self.enterContext(patch.object(open_patch.seed_id, "read_seed_id",
                                        return_value=(SimpleNamespace(game_id="RM3P01"), self.data.seed_id)))
         self.enterContext(patch.object(open_patch, "_update_stamp", return_value="True 123 456\n"))

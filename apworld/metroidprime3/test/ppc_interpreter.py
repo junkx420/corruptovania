@@ -1,4 +1,4 @@
-"""Small PowerPC interpreter for the DeathLink hook tests (T56).
+"""Small PowerPC interpreter for the DeathLink and message hook tests (T56, T63).
 
 Executes exactly the instructions the hook uses and raises on everything else. Memory is sparse: only bytes a test has
 written exist, and reading any other byte raises :class:`BadAccess`, so a hook that follows an unchecked pointer fails.
@@ -68,11 +68,11 @@ def branch_target(word: int, address: int) -> int | None:
 def written_gprs(word: int) -> list[int]:
     """GPRs an instruction of the supported set writes (for the static register check)."""
     op, d, a = word >> 26, word >> 21 & 31, word >> 16 & 31
-    if op in (14, 15, 32, 34):  # addi, addis, lwz, lbz
+    if op in (14, 15, 32, 34, 40):  # addi, addis, lwz, lbz, lhz
         return [d]
-    if op == 33:  # lwzu
+    if op in (33, 41):  # lwzu, lhzu
         return [d, a]
-    if op == 37:  # stwu
+    if op in (37, 45):  # stwu, sthu
         return [a]
     if op in (24, 28, 29, 21):  # ori, andi., andis., rlwinm
         return [a]
@@ -82,6 +82,8 @@ def written_gprs(word: int) -> list[int]:
             return [d]
         if extended in (444, 316):  # or, xor
             return [a]
+        if extended == 266:  # add
+            return [d]
     return []
 
 
@@ -89,6 +91,7 @@ class Cpu:
     def __init__(self, memory: Memory) -> None:
         self.memory = memory
         self.gpr = [0] * 32
+        self.fpr = [0] * 32  # raw single precision bits, only moved, never computed
         self.lr = self.ctr = self.cr = 0
         self.time_base = 0
         self.native: dict[int, Callable[[Cpu], None]] = {}
@@ -173,6 +176,22 @@ class Cpu:
             if op == 37:
                 assert a
                 gpr[a] = address
+        elif op in (40, 41):  # lhz lhzu
+            gpr[d] = struct.unpack(">H", self.memory.read(address, 2))[0]
+            if op == 41:
+                assert a and a != d
+                gpr[a] = address
+        elif op in (44, 45):  # sth sthu
+            self.memory.write(address, struct.pack(">H", gpr[d] & 0xFFFF))
+            if op == 45:
+                assert a
+                gpr[a] = address
+        elif op == 38:  # stb
+            self.memory.write(address, bytes([gpr[d] & 0xFF]))
+        elif op == 48:  # lfs
+            self.fpr[d] = self.memory.read_u32(address)
+        elif op == 52:  # stfs
+            self.memory.write(address, struct.pack(">I", self.fpr[d]))
         elif op == 16:  # bc
             assert not word & 3
             if self._condition(d, a):
@@ -198,7 +217,7 @@ class Cpu:
         gpr = self.gpr
         extended = word >> 1 & 0x3FF
         special = word >> 16 & 31 | word >> 6 & 0x3E0
-        if word & 1:
+        if word & 1 and extended != 444:
             raise NotImplementedError(f"record form {word:#010x}")
         if extended == 0:  # cmpw
             left, right = signed(gpr[a]), signed(gpr[b])
@@ -207,8 +226,12 @@ class Cpu:
             self._set_field(d >> 2, gpr[a] < gpr[b], gpr[a] > gpr[b], gpr[a] == gpr[b])
         elif extended == 40:  # subf
             gpr[d] = gpr[b] - gpr[a] & MASK
-        elif extended == 444:  # or
+        elif extended == 266:  # add
+            gpr[d] = gpr[a] + gpr[b] & MASK
+        elif extended == 444:  # or, or.
             gpr[a] = gpr[d] | gpr[b]
+            if word & 1:
+                self._record(gpr[a])
         elif extended == 316:  # xor
             gpr[a] = gpr[d] ^ gpr[b]
         elif extended == 19:  # mfcr
