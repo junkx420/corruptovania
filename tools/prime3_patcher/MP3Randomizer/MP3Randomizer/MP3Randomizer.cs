@@ -43,11 +43,23 @@ public class MP3Randomizer
 			hyper_grapple_planet = ((num2 <= 2) ? "Olympus" : ((num2 <= 10) ? "Norion" : ((num2 <= 16) ? "Valhalla" : ((num2 > 50 && num2 != 98) ? ((num2 > 74 && num2 != 97) ? "the Pirate Homeworld" : "Elysia") : "Bryyo"))));
 		}
 		Dictionary<ulong, Resource> modified_resources = StringPatches.get_string_resources_to_modify(configuration.add_hyper_hints, hyper_missile_planet, hyper_grapple_planet);
+		// T65: per-pickup texts for Archipelago items, only with --pickup-texts (else PAKs as before).
+		Dictionary<int, ulong> memo_overrides = null;
+		if (configuration.pickup_texts_path != null)
+		{
+			Dictionary<int, Dictionary<Language, string>> pickup_texts = ApPickupTexts.load(configuration.pickup_texts_path);
+			ApPickupTexts.check_items(pickup_texts, array);
+			foreach (KeyValuePair<ulong, Resource> text_resource in ApPickupTexts.build_resources(pickup_texts))
+			{
+				modified_resources[text_resource.Key] = text_resource.Value;
+			}
+			memo_overrides = ApPickupTexts.memo_overrides(pickup_texts);
+		}
 		Random rng = new Random();
 		bool is_intro_skipped = ((configuration.starting_location_type != StartingLocationType.Olympus) ? true : false);
 		Patches patches = new Patches();
 		MP3Inventory inventory = MP3Inventory.create_inventory(configuration.starting_items_type, configuration.starting_items_custom);
-		patches.add_patches(rng, PickupLocations.get_pickup_locations(), FakePickupLocations.get_fake_pickup_locations(), array, inventory, StartingLocationId.get_starting_location(configuration.starting_location_type, configuration.starting_world, configuration.starting_area), is_intro_skipped, configuration.random_door_colors, configuration.random_welding_colors, configuration.add_fast_flying, configuration.phaaze_skip, configuration.require_launcher, configuration.require_ship_missile, configuration.ap_mode);
+		patches.add_patches(rng, PickupLocations.get_pickup_locations(), FakePickupLocations.get_fake_pickup_locations(), array, inventory, StartingLocationId.get_starting_location(configuration.starting_location_type, configuration.starting_world, configuration.starting_area), is_intro_skipped, configuration.random_door_colors, configuration.random_welding_colors, configuration.add_fast_flying, configuration.phaaze_skip, configuration.require_launcher, configuration.require_ship_missile, configuration.ap_mode, memo_overrides);
 		string[] pak_filenames = new string[9] { "FrontEnd.pak", "Metroid1.pak", "Metroid3.pak", "Metroid4.pak", "Metroid5.pak", "Metroid7.pak", "Metroid8.pak", "Logbook.pak", "MiscData.pak" };
 		string[] array2 = new string[10] { "Metroid1.pak", "Metroid3.pak", "Metroid4.pak", "Metroid5.pak", "Metroid6.pak", "Metroid7.pak", "Metroid8.pak", "FrontEnd.pak", "UniverseArea.pak", "Worlds.pak" };
 		string[] source = new string[1] { "Metroid8.pak" };

@@ -37,6 +37,9 @@ public class Configuration
 	// Archipelago mode (SPEC E10, E15): every pickup only displays its item, missile-required is forced off.
 	public bool ap_mode;
 
+	// T65: JSON file with per-pickup texts for Archipelago items (ApPickupTexts), null = shared text only.
+	public string pickup_texts_path;
+
 	public static Configuration get_configuration(string[] cli_args)
 	{
 		Configuration configuration = new Configuration();
@@ -101,6 +104,14 @@ public class Configuration
 			else if (cli_args[i] == "--ap-mode" || cli_args[i] == "-ap-mode")
 			{
 				configuration.ap_mode = true;
+			}
+			else if (cli_args[i] == "--pickup-texts")
+			{
+				if (i + 1 >= cli_args.Length)
+				{
+					throw new ArgumentException("--pickup-texts needs a file path");
+				}
+				configuration.pickup_texts_path = cli_args[i + 1];
 			}
 			else if (cli_args[i] == "--starting-items")
 			{
@@ -178,6 +189,8 @@ public class Configuration
 		Console.WriteLine("--require-ship-missile              The main Ship Missile item will be required to use ship missiles.");
 		Console.WriteLine("--ap-mode                           Archipelago: pickups only show their item and give nothing,");
 		Console.WriteLine("                                    missile-required is turned off.");
+		Console.WriteLine("--pickup-texts \"FILE\"                Archipelago: JSON file with a text per pickup that shows an");
+		Console.WriteLine("                                    Archipelago item (T65, format metroidprime3-pickup-texts).");
 		Console.WriteLine("--random-door-colors                Randomize the colors of doors");
 		Console.WriteLine("--random-welding-colors             Randomize the beam colors during welding puzzles");
 		Console.WriteLine("--starting-items ITEMS_TYPE         The items the player will start with");

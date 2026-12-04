@@ -24,6 +24,7 @@ from worlds.Files import APPatch
 
 from .items import BASE_ID, GAME_NAME
 from .patcher import layout, patch_data
+from .patcher.pickup_texts import PickupText
 
 if TYPE_CHECKING:
     from BaseClasses import MultiWorld
@@ -67,6 +68,40 @@ def ap_item_name(item: Item | None, colored: bool) -> str:
     return layout.AP_ITEM_FILLER
 
 
+def pickup_tier(item: Item) -> str:
+    """Importance word key of :data:`.patcher.pickup_texts.TIERS` (same grouping as :func:`ap_item_name`)."""
+    if item.classification & ItemClassification.progression:
+        return "progression"
+    if item.classification & ItemClassification.useful:
+        return "useful"
+    return "filler"
+
+
+def pickup_texts(multiworld: MultiWorld, player: int, pickups: dict[int, str]) -> dict[int, PickupText]:
+    """T65: text data for every pickup that shows an Archipelago item (option ``pickup_texts``; empty when off).
+
+    Item name and receiving player (or item link group) as Archipelago names them; the patch tool formats, sanitizes
+    and shortens them per language (``patcher/pickup_texts.py``).
+    """
+    mode = multiworld.worlds[player].options.pickup_texts
+    if mode == mode.option_off:
+        return {}
+    texts: dict[int, PickupText] = {}
+    for location in multiworld.get_locations(player):
+        if location.address is None or location.item is None:
+            continue
+        index = location.address - BASE_ID
+        if pickups.get(index) not in layout.AP_ITEMS:
+            continue  # own item shown for real: keeps its own text (E14)
+        item = location.item
+        texts[index] = PickupText(
+            item=item.name,
+            player=multiworld.get_player_name(item.player),
+            tier=pickup_tier(item) if mode == mode.option_with_importance else None,
+        )
+    return texts
+
+
 def displayed_pickups(multiworld: MultiWorld, player: int) -> dict[int, str]:
     """Pickup index 1-99 -> displayed item name (SPEC E14, E38).
 
@@ -95,14 +130,16 @@ def displayed_pickups(multiworld: MultiWorld, player: int) -> dict[int, str]:
 
 def build_patch_data(multiworld: MultiWorld, player: int) -> patch_data.PatchData:
     """AP patch data v1 of one slot. Seed ID = ``patcher.seed_id.make_seed_id`` (via ``build_patch_data``)."""
+    pickups = displayed_pickups(multiworld, player)
     return patch_data.build_patch_data(
         seed_name=multiworld.seed_name,
         slot=player,
         player_name=multiworld.player_name[player],
-        pickups=displayed_pickups(multiworld, player),
+        pickups=pickups,
         # T31: the slot's starting items (E23); removed ones are not in the game at the start
         starting_items=patch_data.starting_items_string(multiworld.worlds[player].starting_item_names),
         death_link=bool(multiworld.worlds[player].options.death_link),  # T57: installs the hook (E33)
+        texts=pickup_texts(multiworld, player, pickups),  # T65: only with the option, else no key
     )
 
 

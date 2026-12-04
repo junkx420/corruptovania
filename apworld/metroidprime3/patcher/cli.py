@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import build, patch_data, seed_id, tools
+from . import build, patch_data, pickup_texts, seed_id, tools
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -64,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             print(json.dumps(data.randomizer_patch_data(), indent=2))
             print(f"seed_id: {data.seed_id.hex()}")
+            if data.pickup_texts:  # T65: the texts as MP3Randomizer gets them
+                print(json.dumps(pickup_texts.randomizer_json(data.pickup_texts), indent=1, ensure_ascii=False))
             return 0
         if not args.iso or not args.out:
             parser.error("--iso and --out are required")
@@ -85,5 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  player    {data.player_name} (slot {data.slot}, seed {data.seed_name})")
     if data.death_link:
         print("  DeathLink hook installed")
+    if data.pickup_texts:
+        print(f"  texts     {len(data.pickup_texts)} pickups name their Archipelago item")
     print("  start     Combat Visor, " + ", ".join(patch_data.starting_item_names(data.starting_items)))
     return 0

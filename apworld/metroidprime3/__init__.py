@@ -24,8 +24,8 @@ from .regions import GOAL_EVENT, create_regions, starting_resources
 from .settings import MP3Settings
 
 SLOT_DATA_VERSION = 1
-# Options that must not change the item placement (T57 DeathLink, T61 pickup colors).
-PLACEMENT_NEUTRAL_OPTIONS = frozenset({"death_link", "colored_archipelago_items"})
+# Options that must not change the item placement (T57 DeathLink, T61 pickup colors, T65 pickup texts).
+PLACEMENT_NEUTRAL_OPTIONS = frozenset({"death_link", "colored_archipelago_items", "pickup_texts"})
 TRACKER_OPTIONS = ("starting_items", "trick_level", "trick_overrides", "start_inventory", "exclude_locations",
                    "death_link")
 

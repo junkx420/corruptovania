@@ -13,7 +13,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from . import layout, seed_id
+from . import layout, pickup_texts, seed_id
+from .pickup_texts import PickupText, PickupTextError
 
 FORMAT_NAME = "metroidprime3-ap-patch"
 FORMAT_VERSION = 1
@@ -77,8 +78,9 @@ _SEED_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 _REQUIRED_KEYS = {"format", "version", "seed_name", "slot", "player_name", "pickups"}
 # death_link (T56) is only written when true. Patch tools without the hook reject the file then (unknown key) instead of
-# building an ISO without it. Files without the key stay valid for old and new tools.
-_OPTIONAL_KEYS = {"seed_id", "starting_items", "starting_location", "death_link"}
+# building an ISO without it. Files without the key stay valid for old and new tools. pickup_texts (T65) works the same
+# way: only written when the option is on and the slot has a pickup with an item of another world.
+_OPTIONAL_KEYS = {"seed_id", "starting_items", "starting_location", "death_link", "pickup_texts"}
 
 
 class PatchDataError(ValueError):
@@ -95,6 +97,8 @@ class PatchData:
     starting_items: str = STANDARD_STARTING_ITEMS
     starting_location: str = STANDARD_STARTING_LOCATION
     death_link: bool = False  # install the DeathLink hook (E33, docs/AP_DEATHLINK_T56.md)
+    # T65: pickup index -> text data for pickups that show an Archipelago item (docs/AP_PICKUP_TEXTS_T65.md)
+    pickup_texts: dict[int, PickupText] = dataclasses.field(default_factory=dict)
 
     def layout_string(self) -> str:
         return layout.layout_string_for_pickups(self.pickups)
@@ -113,6 +117,8 @@ class PatchData:
         }
         if self.death_link:
             data["death_link"] = True
+        if self.pickup_texts:
+            data["pickup_texts"] = pickup_texts.to_json(self.pickup_texts)
         return data
 
     def randomizer_patch_data(self) -> dict[str, Any]:
@@ -140,6 +146,7 @@ def build_patch_data(
     starting_items: str = STANDARD_STARTING_ITEMS,
     starting_location: str = STANDARD_STARTING_LOCATION,
     death_link: bool = False,
+    texts: dict[int, PickupText] | None = None,
 ) -> PatchData:
     """Patch data for one slot. ``pickups``: own item -> its item name, item of another world -> ``layout.AP_ITEM``."""
     data = PatchData(
@@ -151,6 +158,7 @@ def build_patch_data(
         starting_items=starting_items,
         starting_location=starting_location,
         death_link=death_link,
+        pickup_texts=dict(texts or {}),
     )
     validate(data)
     return data
@@ -178,6 +186,18 @@ def validate(data: PatchData) -> None:
         raise PatchDataError(f"starting_location must look like 'custom <world> <area>': {data.starting_location!r}")
     if not isinstance(data.death_link, bool):
         raise PatchDataError(f"death_link must be true or false, got {data.death_link!r}")
+    if not isinstance(data.pickup_texts, dict):
+        raise PatchDataError("pickup_texts must be a mapping of pickup index to text")
+    for index, text in sorted(data.pickup_texts.items()):
+        if not isinstance(text, PickupText):
+            raise PatchDataError(f"pickup text {index}: not a PickupText")
+        try:
+            pickup_texts.validate(index, text)
+        except PickupTextError as error:
+            raise PatchDataError(str(error)) from error
+        if data.pickups.get(index) not in layout.AP_ITEMS:
+            raise PatchDataError(f"pickup text {index}: the pickup shows {data.pickups.get(index)!r}, "
+                                 "not an Archipelago item (own items keep their texts)")
 
 
 def from_json(raw: dict[str, Any]) -> PatchData:
@@ -218,6 +238,11 @@ def from_json(raw: dict[str, Any]) -> PatchData:
     else:
         given_id = expected_id
 
+    try:
+        texts = pickup_texts.from_json(raw.get("pickup_texts", {}))
+    except PickupTextError as error:
+        raise PatchDataError(str(error)) from error
+
     data = PatchData(
         seed_name=seed_name,
         slot=slot,
@@ -227,6 +252,7 @@ def from_json(raw: dict[str, Any]) -> PatchData:
         starting_items=raw.get("starting_items", STANDARD_STARTING_ITEMS),
         starting_location=raw.get("starting_location", STANDARD_STARTING_LOCATION),
         death_link=raw.get("death_link", False),
+        pickup_texts=texts,
     )
     validate(data)
     return data

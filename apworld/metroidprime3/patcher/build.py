@@ -19,7 +19,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from . import deathlink_hook, deflicker_pal
+from . import deathlink_hook, deflicker_pal, pickup_texts
 from . import seed_id as seed_id_lib
 from . import tools as tools_lib
 from .patch_data import PatchData
@@ -136,9 +136,15 @@ def check_input_game_id(iso: Path, progress: ProgressCallback) -> str:
     )
 
 
-def randomizer_command(toolchain: Toolchain, patch: PatchData, input_path: Path, output_path: Path) -> list[str]:
-    """MP3Randomizer command line, as ``game_exporter._build_randomizer_command`` plus ``--ap-mode``."""
+def randomizer_command(
+    toolchain: Toolchain, patch: PatchData, input_path: Path, output_path: Path, pickup_texts_file: Path | None = None
+) -> list[str]:
+    """MP3Randomizer command line, as ``game_exporter._build_randomizer_command`` plus ``--ap-mode``.
+
+    T65: with ``pickup_texts_file`` (written by :func:`.pickup_texts.write_randomizer_file`) also ``--pickup-texts``.
+    """
     data = patch.randomizer_patch_data()
+    extra = ["--pickup-texts", str(pickup_texts_file)] if pickup_texts_file is not None else []
     return [
         str(toolchain.randomizer),
         "--input-path",
@@ -154,6 +160,7 @@ def randomizer_command(toolchain: Toolchain, patch: PatchData, input_path: Path,
         "--hyper-hints",
         "--fast-flying",
         "--ap-mode",
+        *extra,
     ]
 
 
@@ -211,6 +218,25 @@ def read_seed_id_from_iso(
 ) -> tuple[seed_id_lib.DolVersion, bytes | None]:
     """Seed ID in the ``main.dol`` of a disc image (tools as in :func:`read_dol_from_iso`)."""
     return seed_id_lib.read_seed_id(read_dol_from_iso(iso, tools_dir, allow_download=allow_download, progress=progress))
+
+
+def check_pickup_texts(files: Path, patch: PatchData) -> None:
+    """T65: every pickup text must have its STRG in a patched PAK.
+
+    MP3Randomizer builds before T65 ignore unknown flags, so a missing STRG means the tools are too old.
+    """
+    paks = sorted(Path(files).glob("*.pak"))
+    try:
+        missing = pickup_texts.missing_resources(paks, patch.pickup_texts)
+    except pickup_texts.PickupTextError as error:
+        raise PatchToolError(str(error)) from error
+    if missing:
+        shown = ", ".join(map(str, missing[:5])) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+        raise PatchToolError(
+            f"MP3Randomizer.exe did not write the pickup texts (missing for pickups {shown}). The patch tools in use "
+            f"are too old for the pickup_texts option (the {tools_lib.TOOLS_RELEASE_TAG} tools and older do not know "
+            "it). Use newer tools, or generate the seed again with pickup_texts: off."
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -307,7 +333,12 @@ def patch_iso(
             shutil.copy(files / name, paks / name)
 
         report("Randomizing paks (MP3Randomizer --ap-mode)...")
-        run_tool(randomizer_command(toolchain, patch, paks, files))
+        texts_file = None
+        if patch.pickup_texts:
+            texts_file = pickup_texts.write_randomizer_file(patch.pickup_texts, work / "pickup_texts.json")
+        run_tool(randomizer_command(toolchain, patch, paks, files, texts_file))
+        if patch.pickup_texts:
+            check_pickup_texts(files, patch)
 
         report("Writing seed ID into main.dol...")
         version = seed_id_lib.write_seed_id_to_dol_file(main_dol, patch.seed_id)
