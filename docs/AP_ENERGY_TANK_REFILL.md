@@ -249,3 +249,38 @@ The client log confirmed `2/2 → 3/3` on reload. The probe's first sample after
 between the tank and energy writes. The holder, CPlayer, CGameState and CPlayerState addresses stayed the same.
 The room delivered the third tank once. Its first grant and restoration each produced one refill. Damage
 persisted after both refills.
+
+## T49 offline coverage
+
+Fake-memory tests in `test_client_items.py` (`test_t49_*`) found no client defect. They cover:
+
+- Several tank packets before one poll: one `0/0 → 4/4` write and one refill. A tank arriving inside the read-back
+  window gives one refill per confirmed increase (`199`, then `299`).
+- Death and Continue without DeathLink: a save without the tank is restored and refilled once. A save that already
+  holds it keeps the damage. A death between the tank write and its read-back cancels that refill. The restoration
+  after Continue refills once.
+- Hypermode items batched with tanks give one refill. The client does not model Hypermode energy, so energy spent on
+  Hypermode counts as damage and stays until the next tank increase.
+- A pending or running DeathLink death holds or drops the refill (class `Items` in
+  `test_client_deathlink.py`, T57).
+
+Same-pointer savestate inside the one-poll read-back window:
+
+- A state without the tank fails the exact read-back, so it gets no refill. E11 logs a read-back warning and
+  restores the tank after the 5 s backoff. That restoration refills once.
+- A state that already holds the written tank matches the read-back exactly, so its energy is refilled once. No
+  further refill follows. The client cannot tell this state from the confirmed write. Neither the energy (damage
+  changes it) nor other inventory slots (identical across timelines) separate them reliably. No additional state
+  check is added. The exposure is one poll (0.5 s) and one refill to the correct maximum.
+
+### T49 live checklist
+
+Use a disposable AP save, the [probe](../apworld/tools/live/energy_probe.py) `watch` and the client log.
+
+1. PAL with Deflicker enabled, NTSC-U without MP3Update: deliver one tank while injured. Expect one refill each.
+2. Send two tanks in one `/send` burst. Expect one write and one refill to `99 + 100 × tanks`.
+3. Die with a pending delivery, then Continue from a save without the tank. Expect one restoration refill.
+4. Enter Hypermode, leave it injured, receive a tank. Expect one refill. Note any Hypermode energy oddity.
+5. Load a same-pointer savestate right after a delivery. Record whether the log shows a read-back warning and
+   whether more than one refill appears.
+6. NTSC-U run with the published APWorld in Archipelago 0.6.8 (T47 packaging case): one delivery, one refill.
