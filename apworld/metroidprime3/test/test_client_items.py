@@ -637,6 +637,142 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (7, 7))
         self.assertEqual(self.refill_values(), [])
 
+    # ---- T49 offline: batches, death/continue, Hypermode, savestate inside the read-back window ---- #
+
+    async def test_t49_tanks_from_several_packets_before_one_poll_refill_once(self) -> None:
+        await self.tank_baseline()
+        tank = network_item("Energy Tank")
+        await self.receive([tank])
+        await self.receive([tank])
+        await self.receive([tank, tank])
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (4, 4))
+        self.assertEqual(self.refill_values(), [499])
+        self.set_energy(480)
+        await self.poll(4)
+        self.assertEqual(self.energy(), 480)
+
+    async def test_t49_tank_arriving_inside_the_readback_window_refills_each_increase(self) -> None:
+        await self.tank_baseline()
+        tank = network_item("Energy Tank")
+        await self.receive([tank])
+        await self.poll()  # 0/0 -> 1/1 written, read-back in the next poll
+        await self.receive([tank])
+        await self.poll()  # 1/1 confirmed and refilled, 1/1 -> 2/2 written
+        self.assertEqual(self.refill_values(), [199])
+        await self.poll()
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 2))
+        self.assertEqual(self.refill_values(), [199, 299])
+        self.set_energy(290)
+        await self.poll(4)
+        self.assertEqual(self.energy(), 290)
+        self.assertEqual(self.ctx.giver.failures_total, 0)
+
+    async def die_and_continue(self, tank_in_save: bool) -> None:
+        """Tank granted and refilled, then death and Continue from a save with or without that tank."""
+        await self.tank_baseline()
+        save_without_tank = self.memory.save()
+        await self.receive([network_item("Energy Tank")])
+        await self.poll(2)
+        self.assertEqual(self.refill_values(), [199])
+        save = self.memory.save() if tank_in_save else save_without_tank
+        self.set_energy(30)
+        self.memory.set_menu()  # death sequence and loading: no player
+        await self.poll(2)
+        self.memory.load(save, NORION)
+
+    async def test_t49_death_and_continue_without_tank_in_save_refills_once(self) -> None:
+        await self.die_and_continue(tank_in_save=False)
+        self.set_energy(99)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.refill_values(), [199, 199])
+        self.set_energy(150)
+        await self.poll(3)
+        self.assertEqual(self.energy(), 150)
+        self.assertEqual(self.ctx.giver.failures_total, 0)
+
+    async def test_t49_death_and_continue_with_tank_in_save_keeps_damage(self) -> None:
+        await self.die_and_continue(tank_in_save=True)
+        self.set_energy(120)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.energy(), 120)
+        self.assertEqual(self.refill_values(), [199])
+        self.assertEqual(self.ctx.giver.failures_total, 0)
+
+    async def test_t49_death_between_tank_write_and_readback_refills_once_after_continue(self) -> None:
+        await self.tank_baseline()
+        save_without_tank = self.memory.save()
+        await self.receive([network_item("Energy Tank")])
+        await self.poll()
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.memory.set_menu()
+        await self.poll(2)
+        self.assertEqual(self.refill_values(), [])
+        self.memory.load(save_without_tank, NORION)
+        self.set_energy(94)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.refill_values(), [199])
+        self.assertEqual(self.ctx.giver.failures_total, 0)
+
+    async def test_t49_same_pointer_savestate_without_tank_inside_readback_window(self) -> None:
+        """The stale read-back must not refill; the restored tank refills once, after the E11 backoff."""
+        await self.tank_baseline()
+        savestate = self.memory.save()
+        await self.receive([network_item("Energy Tank")])
+        await self.poll()
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.memory.poke(slot_address(PLAYER_STATE, 0), savestate)  # pointers unchanged
+        self.set_energy(80)
+        await self.poll()
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (0, 0))
+        self.assertEqual(self.energy(), 80)
+        self.assertEqual(self.refill_values(), [])
+        self.assertEqual(self.ctx.giver.failures_total, 1)
+        await self.poll(3, dt=6)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.refill_values(), [199])
+        self.set_energy(150)
+        await self.poll(4)
+        self.assertEqual(self.energy(), 150)
+
+    async def test_t49_same_pointer_savestate_with_tank_is_indistinguishable_from_confirmed_write(self) -> None:
+        """Accepted residual case: a same-pointer state that already holds the written tank reads back the same 8
+        bytes as the confirmed write, so the one refill lands there. It is consumed and never re-armed."""
+        await self.tank_baseline()
+        await self.receive([network_item("Energy Tank")])
+        await self.poll()
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))  # same value as the loaded state's slot 20
+        self.set_energy(150)  # the loaded state's energy
+        await self.poll()
+        self.assertEqual(self.energy(), 199)
+        self.assertEqual(self.refill_values(), [199])
+        self.set_energy(150)
+        await self.poll(4)
+        self.assertEqual(self.energy(), 150)
+        self.assertEqual(self.refill_values(), [199])
+
+    async def test_t49_hypermode_items_batched_with_tanks(self) -> None:
+        await self.tank_baseline()
+        tank = network_item("Energy Tank")
+        await self.receive([network_item("Hypermode"), tank, network_item("Hyper Missile"), tank])
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (2, 2))
+        self.assertEqual(self.memory.slot(inv.HYPER_TANK), (1, 1))
+        self.assertEqual(self.memory.slot(inv.HYPER_BEAM), (1, 1))
+        self.assertEqual(self.refill_values(), [299])
+        self.set_energy(199)  # Hypermode drained one tank: the client does not model that state, it is damage
+        await self.receive([network_item("Hyper Ball")])
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.HYPER_BALL), (1, 1))
+        self.assertEqual(self.energy(), 199)
+        await self.receive([tank])
+        await self.poll(3)
+        self.assertEqual(self.energy(), 399)
+        self.assertEqual(self.refill_values(), [299, 399])
+
     async def test_items_given_and_announced(self) -> None:
         with self.assertLogs("Client", logging.INFO) as logs:
             await self.receive([network_item(n, -2) for n in starting_names()]
