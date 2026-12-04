@@ -1,6 +1,6 @@
 # Starting location option (T66)
 
-As of 2026-12-04 · branch `claude/t66-start-location-d95cef` · proposed decision E41 (needs user approval)
+As of 2026-12-04 · branch `claude/t66-start-location-d95cef` · decision E42 (approved 2026-12-04)
 
 T66 adds the YAML option `starting_location`. The default keeps the current start at G.F.S. Valhalla, Docking Bay 5.
 Seven ship landing sites on other planets are offered as **experimental** choices. A default seed is unchanged: the

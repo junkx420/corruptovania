@@ -1,7 +1,7 @@
 # Per-pickup texts for Archipelago items (T65)
 
 **Status: implemented behind an experimental YAML option (off by default), checked offline on PAL `RM3P01` and
-NTSC-U `RM3E01` Rev 0, not yet seen in the game.** Proposed decision: E41 in `SPEC.md` (needs user approval). Part of
+NTSC-U `RM3E01` Rev 0, not yet seen in the game.** Decision: E41 in `SPEC.md` (approved 2026-12-04). Part of
 F10 ("per-location texts, like 2s2h"); extends E14, which keeps one shared text "Archipelago-Item" for every pickup
 of another world.
 
