@@ -38,6 +38,51 @@ Local test server: generate a seed (`AP_APWORLD_DEV.md`, section 2), then
 `.venv\Scripts\python.exe MultiServer.py output\AP_<seed>.zip` (port 38281). Items for tests can be given in the server
 console with `/send <player> <item>` and `/send_multiple <amount> <player> <item>`.
 
+### 1.1 Finding the emulator (T59)
+
+`dolphin-memory-engine` (DME) only looks for `Dolphin.exe`, `DolphinQt2.exe` and `DolphinWx.exe` on Windows.
+PrimeHack 1.0.9 ships as `PrimeHack.exe`. DME also reads the environment variable `DME_DOLPHIN_PROCESS_NAME` once, at
+its first process search (the first `hook()`); when it is set, DME looks for that name (or name + `.exe`) **instead of**
+its list, comparing case-sensitively. Checked in T59 with DME 1.3.1 and 1.3.0 from PyPI: the string is in both
+binaries, and a probe with a renamed process found it when the variable was set before the first `hook()` (also after
+the import), and did not find it when the variable was set only after the first `hook()`.
+
+So on Windows the client (`client/emulator_process.py`, `DolphinMemory._hook`):
+
+1. lists the running processes (Toolhelp32 through `ctypes`, as DME does) before its first hook, and does not hook at
+   all while no emulator runs, so DME's one-time name choice is not spent too early;
+2. leaves the variable unset when one of DME's own names runs (Dolphin behaves exactly as before), sets it to
+   `PrimeHack.exe` (in the spelling Windows reports) when only PrimeHack runs, and never changes a value the player set;
+3. names the emulator in the status line: *Connected to Dolphin, game RM3P01 detected. (Emulator: PrimeHack.exe)*,
+   or *... no game is being emulated ... (Emulator: PrimeHack.exe)* while PrimeHack runs without a game. DME reports
+   the same when it may not open the emulator (emulator run as administrator, client not), so that message also asks
+   to run both with the same rights.
+
+If the player switches from Dolphin to PrimeHack (or back) while the client runs, the name is already fixed; the status
+says which executable runs, which one the client looks for, and to restart the client. Off Windows, and when the
+process list cannot be read, the client hooks as before; in the second case the *not found* message adds the workaround
+below. A probe with the real DME 1.3.1 and a copy of `ping.exe` named `PrimeHack.exe` gave *not found* before the
+start, *no game is being emulated ... (Emulator: PrimeHack.exe)* while it ran, *not found* after it ended.
+
+**Workaround** (older clients, or when the automatic choice cannot work): rename `PrimeHack.exe` to `Dolphin.exe` in its
+own folder, or set `DME_DOLPHIN_PROCESS_NAME=PrimeHack.exe` before starting the client, then restart the client.
+Renaming in place keeps the settings: PrimeHack's `UICommon::SetUserDirectory` looks for `portable.txt` in the
+executable's folder and otherwise uses the registry or the Documents/AppData user folder, none of which depends on the
+file name ([source, branch `primehack-master`](https://github.com/shiiion/dolphin/blob/primehack-master/Source/Core/UICommon/UICommon.cpp)).
+T57b used a renamed copy of the whole folder, which also works. The updater and other uses of the file name were not
+checked.
+
+**Not built: an own memory backend.** T59 also considered reading PrimeHack's memory without DME (find the 32 MiB
+`MEM_MAPPED` MEM1 view with `VirtualQueryEx`, MEM2 next to it, then `ReadProcessMemory`/`WriteProcessMemory`). It is not
+needed, since DME itself attaches to `PrimeHack.exe` through the variable, and it would duplicate DME's region search,
+which DME's current master no longer does by size alone (it reads Dolphin's OS globals to size MEM1 and MEM2). A second
+write path that cannot be tested live was judged a larger risk than the one case it would cover: another component in
+the same client process hooking DME before the client sets the variable.
+
+**Unverified live:** the hook into a running PrimeHack 1.0.9 named `PrimeHack.exe` with a game. T57b showed that DME
+1.3.1 reads and writes PrimeHack 1.0.9's memory when the executable is called `Dolphin.exe`, and the probe above showed
+that DME finds a process called `PrimeHack.exe` through the variable; the two together have not run.
+
 ## 2. Configuration
 
 | Option (command line) | Default | Meaning |
@@ -448,6 +493,12 @@ connection, learning mode.
 and empty inventory, two consecutive polls, slot 41 never written; whole client: `CLIENT_GOAL` exactly once and no write
 in the end sequence (suit/grapples stay as the game set them), repeat after reloading before the final battle (logged
 again, sent once), wrong seed → nothing, detected offline → sent after reconnecting, no goal without the end sequence.
+
+`test_client_emulator_process.py` (T59): emulator choice (Dolphin names first, PrimeHack sets the variable, spelling
+kept, the player's value kept), DME's matching rule, and `DolphinMemory` with a fake DME that reads the variable once:
+no hook before an emulator runs, PrimeHack hooked, Dolphin unchanged, both running (Dolphin wins), PrimeHack without a
+game, emulator switched after the name was fixed, a second `DolphinMemory` on the same DME (the name is recorded per
+DME module, since DME fixes it per process), process list unavailable or failing, not Windows.
 
 `test_client_seed_warning.py` (T26): correct world and inventory requirements for each seed, private core scouting and
 recipient filtering, ammo amount versus capacity, one warning per visit, and `/seedwarn on|off`.
