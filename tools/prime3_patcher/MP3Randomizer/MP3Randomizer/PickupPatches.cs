@@ -4,7 +4,7 @@ namespace MP3Randomizer;
 
 public class PickupPatches
 {
-	public static void add_pickup_patches(Patches patches, PickupLocation[] pickup_locations, ItemName[] item_list, bool require_launcher, bool require_ship_missile, Dictionary<ulong, Dependency[]> file_dependencies, bool display_only = false)
+	public static void add_pickup_patches(Patches patches, PickupLocation[] pickup_locations, ItemName[] item_list, bool require_launcher, bool require_ship_missile, Dictionary<ulong, Dependency[]> file_dependencies, bool display_only = false, Dictionary<int, ulong> memo_overrides = null)
 	{
 		PickupLocation pickupLocation = new PickupLocation();
 		Dictionary<ulong, List<byte[]>> dictionary = new Dictionary<ulong, List<byte[]>>();
@@ -30,6 +30,12 @@ public class PickupPatches
 				if (display_only)
 				{
 					apply_display_only(item);
+				}
+				// T65: a per-pickup text (ApPickupTexts) replaces the item's own HUD text.
+				if (memo_overrides != null && memo_overrides.TryGetValue(i, out ulong memo_override))
+				{
+					item.memo = Conversion.u64_to_8b(memo_override);
+					ApPickupTexts.add_file_dependencies(file_dependencies, new ulong[1] { memo_override });
 				}
 				List<byte> list = new List<byte>();
 				byte[] character = item.character;

@@ -129,6 +129,24 @@ class ColoredArchipelagoItems(Toggle):
     display_name = "Colored Archipelago Items (experimental)"
 
 
+class PickupTexts(Choice):
+    """EXPERIMENTAL. What a pickup that holds an item of another world says when you collect it.
+
+    off: the shared text "Archipelago-Item".
+    item_and_player: the item and who gets it, for example "Map Bombs for Finder".
+    with_importance: the same plus the item's importance, for example "Map Bombs for Finder (progression)". Traps
+    are shown as filler.
+
+    Your own items keep their normal texts. Texts are written into your ISO when it is built; long names are shortened
+    and letters the game font lacks are replaced. Patch tools older than this option refuse the patch file.
+    """
+    display_name = "Pickup Texts (experimental)"
+    option_off = 0
+    option_item_and_player = 1
+    option_with_importance = 2
+    default = 0
+
+
 def death_link_enabled(slot_data: Mapping[str, Any]) -> bool:
     """``death_link`` of a slot. Seeds from before T57 have no such key. Everything except true and 1 means off."""
     value = slot_data.get("death_link", False)
@@ -142,3 +160,4 @@ class MP3Options(PerGameCommonOptions):
     trick_overrides: TrickOverrides
     death_link: MP3DeathLink
     colored_archipelago_items: ColoredArchipelagoItems
+    pickup_texts: PickupTexts
