@@ -668,26 +668,37 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.energy(), 290)
         self.assertEqual(self.ctx.giver.failures_total, 0)
 
-    async def test_t49_death_and_continue_restore_tank_with_one_refill(self) -> None:
+    async def die_and_continue(self, tank_in_save: bool) -> None:
+        """Tank granted and refilled, then death and Continue from a save with or without that tank."""
         await self.tank_baseline()
         save_without_tank = self.memory.save()
         await self.receive([network_item("Energy Tank")])
         await self.poll(2)
         self.assertEqual(self.refill_values(), [199])
-        save_with_tank = self.memory.save()
-        for save, energy, refills in ((save_without_tank, 99, [199, 199]), (save_with_tank, 120, [199, 199])):
-            with self.subTest(tank_in_save=save is save_with_tank):
-                self.set_energy(30)
-                self.memory.set_menu()  # death sequence and loading: no player
-                await self.poll(2)
-                self.memory.load(save, NORION)
-                self.set_energy(energy)
-                await self.poll(3)
-                self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
-                self.assertEqual(self.refill_values(), refills)
-                self.set_energy(150)
-                await self.poll(3)
-                self.assertEqual(self.energy(), 150)
+        save = self.memory.save() if tank_in_save else save_without_tank
+        self.set_energy(30)
+        self.memory.set_menu()  # death sequence and loading: no player
+        await self.poll(2)
+        self.memory.load(save, NORION)
+
+    async def test_t49_death_and_continue_without_tank_in_save_refills_once(self) -> None:
+        await self.die_and_continue(tank_in_save=False)
+        self.set_energy(99)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.refill_values(), [199, 199])
+        self.set_energy(150)
+        await self.poll(3)
+        self.assertEqual(self.energy(), 150)
+        self.assertEqual(self.ctx.giver.failures_total, 0)
+
+    async def test_t49_death_and_continue_with_tank_in_save_keeps_damage(self) -> None:
+        await self.die_and_continue(tank_in_save=True)
+        self.set_energy(120)
+        await self.poll(3)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))
+        self.assertEqual(self.energy(), 120)
+        self.assertEqual(self.refill_values(), [199])
         self.assertEqual(self.ctx.giver.failures_total, 0)
 
     async def test_t49_death_between_tank_write_and_readback_refills_once_after_continue(self) -> None:
@@ -727,15 +738,16 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         await self.poll(4)
         self.assertEqual(self.energy(), 150)
 
-    async def test_t49_same_pointer_savestate_with_tank_inside_readback_window(self) -> None:
-        """Accepted residual case: a same-pointer state that already holds the written tank is indistinguishable from
-        the confirmed write, so the one refill lands there. It is consumed and never re-armed."""
+    async def test_t49_same_pointer_savestate_with_tank_is_indistinguishable_from_confirmed_write(self) -> None:
+        """Accepted residual case: a same-pointer state that already holds the written tank reads back the same 8
+        bytes as the confirmed write, so the one refill lands there. It is consumed and never re-armed."""
         await self.tank_baseline()
         await self.receive([network_item("Energy Tank")])
         await self.poll()
-        self.memory.set_slot(inv.ENERGY_TANK, 1, 1)  # savestate from another timeline, tank already owned
-        self.set_energy(150)
+        self.assertEqual(self.memory.slot(inv.ENERGY_TANK), (1, 1))  # same value as the loaded state's slot 20
+        self.set_energy(150)  # the loaded state's energy
         await self.poll()
+        self.assertEqual(self.energy(), 199)
         self.assertEqual(self.refill_values(), [199])
         self.set_energy(150)
         await self.poll(4)
@@ -758,6 +770,7 @@ class TestItemContext(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.energy(), 199)
         await self.receive([tank])
         await self.poll(3)
+        self.assertEqual(self.energy(), 399)
         self.assertEqual(self.refill_values(), [299, 399])
 
     async def test_items_given_and_announced(self) -> None:
