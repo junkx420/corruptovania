@@ -5,6 +5,7 @@ on:
     branches: [archipelago]
   pull_request:
     branches: [archipelago]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -65,3 +66,57 @@ jobs:
         run: python -m pip install -c requirements.txt -e . pytest pytest-asyncio
       - name: Run tool tests
         run: python -m pytest -q -rs apworld/tools
+
+  patcher:
+    name: Patcher C# tests
+    # The patcher ships as a Windows EXE; test it on Windows.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Run patcher tests
+        run: dotnet test tools/prime3_patcher/MP3Randomizer.Tests
+
+  static:
+    name: Static checks (ruff, pyright, patcher EXE)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: corruptovania
+          # Full history: the EXE check compares commits, and Randovania's version comes from Git tags.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: ArchipelagoMW/Archipelago
+          ref: refs/tags/0.6.8
+          path: archipelago
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            corruptovania/pyproject.toml
+            corruptovania/requirements.txt
+      - name: Check that the checked-in patcher EXE is not older than its sources
+        working-directory: corruptovania
+        run: python apworld/tools/release/check_patcher_exe.py
+      - name: Install Randovania, ruff and pyright
+        run: |
+          ln -s ../../corruptovania/apworld/metroidprime3 archipelago/worlds/metroidprime3
+          python -m pip install -c corruptovania/requirements.txt -e ./corruptovania
+          python -m pip install ruff==0.17.7 pyright==1.1.414
+      - name: Ruff (config apworld/ruff.toml)
+        working-directory: corruptovania
+        run: ruff check apworld/metroidprime3 apworld/tools
+      - name: Pyright against the baseline (apworld/pyrightconfig.json, apworld/pyright-baseline.json)
+        working-directory: corruptovania
+        run: python apworld/tools/check_pyright.py --pythonpath "$(which python)"

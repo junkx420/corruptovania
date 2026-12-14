@@ -53,7 +53,6 @@ from randovania.game_description.requirements.requirement_and import Requirement
 from randovania.game_description.requirements.requirement_or import RequirementOr
 from randovania.game_description.requirements.requirement_template import RequirementTemplate
 from randovania.game_description.requirements.resource_requirement import ResourceRequirement
-from randovania.game_description.resources.resource_collection import ResourceCollection
 from randovania.game_description.resources.resource_type import ResourceType
 from randovania.generator.pickup_pool import pool_creator
 from randovania.layout import filtered_database
@@ -456,8 +455,8 @@ class Converter:
                 },
             },
             "misc_resources": {m.long_name: int(m.short_name in misc_on) for m in self.rdb.misc},
-            "version_resources": dict(
-                (r.long_name, q) for r, q in bootstrap.version_resources_for_game(cfg, self.rdb)),
+            "version_resources": {
+                r.long_name: q for r, q in bootstrap.version_resources_for_game(cfg, self.rdb)},
             "other": {
                 "teleporters": cfg.teleporters.mode.value,
                 "skip_final_bosses": cfg.teleporters.skip_final_bosses,

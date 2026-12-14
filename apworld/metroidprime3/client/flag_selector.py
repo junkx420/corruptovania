@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import struct
 from dataclasses import dataclass
-from typing import Callable
+from collections.abc import Callable
 
 from ..location_flags import FLAG_BLOCK_SIZE
 from .checks import LocationTable

@@ -1,0 +1,47 @@
+# Ruff settings for the Archipelago world and its tools (checked by .github/workflows/apworld-tests.yml).
+# Based on Randovania's [tool.ruff] config in pyproject.toml; only the differences are listed here.
+extend = "../pyproject.toml"
+
+[lint]
+extend-ignore = [
+    # Rules that contradict Archipelago conventions or this code's style:
+    "PT009", "PT027",  # Archipelago tests are unittest.TestCase classes (self.assertEqual, self.assertRaises)
+    "PT006", "PT007", "PT011", "PT012", "PT018",  # pytest style nits (composite asserts, parametrize types)
+    "PLC0415",  # deliberate lazy imports (optional client/patcher deps, avoiding import cycles with worlds/)
+    "PTH",  # Archipelago's APIs (settings, Utils, apworld paths) are str-based
+    "TC001", "TC002", "TC003",  # moving runtime imports under TYPE_CHECKING is a refactor, not a fix
+    "I001",  # this code wraps long imports with hanging indents instead of isort's vertical style
+    "C420",  # dict comprehensions with constant values are fine here
+]
+
+[lint.per-file-ignores]
+# Generated data (apworld/tools/convert_db.py).
+"metroidprime3/data/*.py" = ["E501", "ISC004"]
+
+# Baseline of findings that existed when the check was added. Do not add new entries; fix new code instead.
+"metroidprime3/client/context.py" = ["E501"]
+"metroidprime3/client/deathlink.py" = ["E501", "PLW0108"]
+"metroidprime3/client/flag_selector.py" = ["E501"]
+"metroidprime3/client/inventory.py" = ["E501"]
+"metroidprime3/client/memory.py" = ["E501"]
+"metroidprime3/location_flags.py" = ["E501"]
+"metroidprime3/open_patch.py" = ["E501"]
+"metroidprime3/patcher/build.py" = ["C901"]
+"metroidprime3/patcher/layout.py" = ["E501"]
+"metroidprime3/test/hooked_game.py" = ["E501"]
+"metroidprime3/test/ppc_interpreter.py" = ["C901"]
+"metroidprime3/test/test_client_deathlink.py" = ["PLW0108"]
+"metroidprime3/test/test_client_items.py" = ["E501"]
+"metroidprime3/test/test_deathlink_hook.py" = ["E501"]
+"metroidprime3/test/test_deathlink_mutations.py" = ["E501", "E741"]
+"metroidprime3/test/test_logic.py" = ["E501"]
+"metroidprime3/test/test_message_hook.py" = ["E501"]
+"metroidprime3/test/test_patcher.py" = ["E501"]
+"metroidprime3/test/test_pickup_texts.py" = ["E501"]
+"metroidprime3/test/test_tracker.py" = ["E501"]
+"tools/boot_smoke.py" = ["E501"]
+"tools/build_location_flags.py" = ["E501", "UP031"]
+"tools/convert_db.py" = ["C901", "E501"]
+"tools/live/deathlink_mailbox_probe.py" = ["E501"]
+"tools/live/slot_probe.py" = ["E501"]
+"tools/test_convert_db.py" = ["E501"]

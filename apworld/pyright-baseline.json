@@ -1,0 +1,206 @@
+{
+  "metroidprime3/client/context.py": {
+    "reportArgumentType": 8
+  },
+  "metroidprime3/client/deathlink.py": {
+    "reportArgumentType": 1,
+    "reportOperatorIssue": 1
+  },
+  "metroidprime3/client/seed_check.py": {
+    "reportArgumentType": 2
+  },
+  "metroidprime3/client/seed_warning.py": {
+    "reportArgumentType": 1
+  },
+  "metroidprime3/options.py": {
+    "reportMissingImports": 1,
+    "reportOperatorIssue": 1
+  },
+  "metroidprime3/output.py": {
+    "reportAttributeAccessIssue": 4
+  },
+  "metroidprime3/patcher/deathlink_hook.py": {
+    "reportArgumentType": 2
+  },
+  "metroidprime3/patcher/message_hook.py": {
+    "reportArgumentType": 2
+  },
+  "metroidprime3/patcher/seed_id.py": {
+    "reportArgumentType": 2
+  },
+  "metroidprime3/regions.py": {
+    "reportAssignmentType": 1
+  },
+  "metroidprime3/rules.py": {
+    "reportArgumentType": 6,
+    "reportAttributeAccessIssue": 2,
+    "reportCallIssue": 1
+  },
+  "metroidprime3/test/__init__.py": {
+    "reportArgumentType": 1,
+    "reportOptionalMemberAccess": 2
+  },
+  "metroidprime3/test/hooked_game.py": {
+    "reportArgumentType": 1,
+    "reportAttributeAccessIssue": 1,
+    "reportOptionalMemberAccess": 1
+  },
+  "metroidprime3/test/ppc_interpreter.py": {
+    "reportReturnType": 1
+  },
+  "metroidprime3/test/test_client.py": {
+    "reportAttributeAccessIssue": 3,
+    "reportOptionalMemberAccess": 9
+  },
+  "metroidprime3/test/test_client_deathlink.py": {
+    "reportArgumentType": 1,
+    "reportAttributeAccessIssue": 14,
+    "reportOptionalMemberAccess": 2
+  },
+  "metroidprime3/test/test_client_emulator_process.py": {
+    "reportArgumentType": 1,
+    "reportOptionalIterable": 1
+  },
+  "metroidprime3/test/test_client_flag_selector.py": {
+    "reportArgumentType": 1,
+    "reportOptionalMemberAccess": 26,
+    "reportOptionalSubscript": 1
+  },
+  "metroidprime3/test/test_client_items.py": {
+    "reportAttributeAccessIssue": 2,
+    "reportOptionalMemberAccess": 1
+  },
+  "metroidprime3/test/test_client_messages.py": {
+    "reportAttributeAccessIssue": 1,
+    "reportOptionalMemberAccess": 2
+  },
+  "metroidprime3/test/test_client_seed_warning.py": {
+    "reportArgumentType": 1,
+    "reportAttributeAccessIssue": 1,
+    "reportCallIssue": 1
+  },
+  "metroidprime3/test/test_deathlink_hook.py": {
+    "reportArgumentType": 9
+  },
+  "metroidprime3/test/test_deathlink_mutations.py": {
+    "reportArgumentType": 3
+  },
+  "metroidprime3/test/test_generation.py": {
+    "reportArgumentType": 1,
+    "reportOptionalMemberAccess": 1
+  },
+  "metroidprime3/test/test_item_colors.py": {
+    "reportArgumentType": 2,
+    "reportAttributeAccessIssue": 1,
+    "reportOptionalMemberAccess": 4
+  },
+  "metroidprime3/test/test_logic.py": {
+    "reportOptionalMemberAccess": 2
+  },
+  "metroidprime3/test/test_message_hook.py": {
+    "reportArgumentType": 13
+  },
+  "metroidprime3/test/test_ntsc.py": {
+    "reportArgumentType": 1,
+    "reportOptionalMemberAccess": 2
+  },
+  "metroidprime3/test/test_options.py": {
+    "reportArgumentType": 2,
+    "reportAttributeAccessIssue": 2
+  },
+  "metroidprime3/test/test_output.py": {
+    "reportOptionalMemberAccess": 8
+  },
+  "metroidprime3/test/test_patcher.py": {
+    "reportArgumentType": 3,
+    "reportAttributeAccessIssue": 2,
+    "reportCallIssue": 1,
+    "reportOptionalMemberAccess": 2,
+    "reportOptionalSubscript": 10
+  },
+  "metroidprime3/test/test_pickup_texts.py": {
+    "reportArgumentType": 2,
+    "reportOptionalMemberAccess": 4
+  },
+  "metroidprime3/test/test_playthrough.py": {
+    "reportOptionalMemberAccess": 3
+  },
+  "metroidprime3/test/test_starting_location.py": {
+    "reportOptionalMemberAccess": 4
+  },
+  "metroidprime3/test/test_tools_download.py": {
+    "reportArgumentType": 1
+  },
+  "metroidprime3/test/test_tracker.py": {
+    "reportArgumentType": 6,
+    "reportAttributeAccessIssue": 3,
+    "reportCallIssue": 1,
+    "reportOptionalMemberAccess": 1
+  },
+  "tools/boot_smoke.py": {
+    "reportArgumentType": 2
+  },
+  "tools/build_location_flags.py": {
+    "reportArgumentType": 2,
+    "reportAttributeAccessIssue": 1,
+    "reportCallIssue": 2,
+    "reportOptionalMemberAccess": 1
+  },
+  "tools/check_ap_item_models.py": {
+    "reportOptionalMemberAccess": 1,
+    "reportOptionalSubscript": 1
+  },
+  "tools/check_pickup_texts.py": {
+    "reportOptionalMemberAccess": 1
+  },
+  "tools/check_pyright.py": {
+    "reportOptionalMemberAccess": 1
+  },
+  "tools/convert_db.py": {
+    "reportArgumentType": 5,
+    "reportAssignmentType": 1,
+    "reportAttributeAccessIssue": 7,
+    "reportCallIssue": 1,
+    "reportIndexIssue": 1,
+    "reportOptionalMemberAccess": 3,
+    "reportOptionalSubscript": 2
+  },
+  "tools/live/deathlink_mailbox_probe.py": {
+    "reportOptionalMemberAccess": 1
+  },
+  "tools/live/deathlink_peer.py": {
+    "reportMissingImports": 1
+  },
+  "tools/live/flag_block_probe.py": {
+    "reportArgumentType": 7,
+    "reportAssignmentType": 1,
+    "reportCallIssue": 2
+  },
+  "tools/live/test_deathlink_mailbox_probe.py": {
+    "reportArgumentType": 1,
+    "reportAttributeAccessIssue": 2
+  },
+  "tools/live/test_deathlink_peer.py": {
+    "reportOptionalMemberAccess": 3
+  },
+  "tools/playthrough_sim.py": {
+    "reportArgumentType": 3,
+    "reportCallIssue": 1,
+    "reportOptionalMemberAccess": 2,
+    "reportOptionalSubscript": 1
+  },
+  "tools/release/build_release.py": {
+    "reportOptionalMemberAccess": 1
+  },
+  "tools/release/check_patcher_exe.py": {
+    "reportOptionalMemberAccess": 1
+  },
+  "tools/test_convert_db.py": {
+    "reportArgumentType": 2,
+    "reportOptionalMemberAccess": 4
+  },
+  "tools/test_savw_parser.py": {
+    "reportArgumentType": 1,
+    "reportOptionalMemberAccess": 2
+  }
+}

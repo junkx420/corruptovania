@@ -1,0 +1,13 @@
+// Pyright settings for the Archipelago world and its tools (checked by .github/workflows/apworld-tests.yml).
+// Expects an Archipelago checkout next to the repository (../../archipelago, as in CI) whose
+// worlds/metroidprime3 links to apworld/metroidprime3. Findings that existed when the check was added are
+// tracked in pyright-baseline.json; apworld/tools/check_pyright.py fails on anything new.
+{
+  "include": ["metroidprime3", "tools"],
+  "exclude": ["**/__pycache__"],
+  "typeCheckingMode": "basic",
+  "pythonVersion": "3.12",
+  "pythonPlatform": "Windows",
+  // "..": randovania and apworld; "metroidprime3": the tools import its "patcher" package directly.
+  "extraPaths": ["../../archipelago", "..", "metroidprime3"]
+}

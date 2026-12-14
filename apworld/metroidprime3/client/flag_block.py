@@ -36,7 +36,7 @@ from __future__ import annotations
 import struct
 import time
 from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
 
 from ..location_flags import FLAG_BLOCK_SIZE, WORLD_NAMES
 from .memory import MEM1_SIZE, MEM1_START, MemoryAccess, in_ram

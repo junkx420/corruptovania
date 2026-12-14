@@ -59,9 +59,9 @@ MUTATIONS = [
     (D, L, "identity = (holder, player, game_state, player_state, world)", "identity = (holder, player)"),
     (D, L, "        if self._released or sample.frame", "        if True or sample.frame"),
     (D, L, "        if self._released or sample.frame - self._dead_frame >= SETTLE_FRAMES:", "        if self._released:"),
-    (D, L, "                self.armed = (linked and previous is not None and self.request is None\n"
+    (D, L, ("                self.armed = (linked and previous is not None and self.request is None\n"
            "                              and previous.closed_gate == GATE_OPEN and sample.closed_gate == GATE_OPEN\n"
-           "                              and sample.advance(previous) >= CONSUME_FRAMES)",
+           "                              and sample.advance(previous) >= CONSUME_FRAMES)"),
      "                self.armed = True"),
     (D, L, "and previous.closed_gate == GATE_OPEN and sample.closed_gate == GATE_OPEN", ""),
     (D, L, "MAX_POLL_INTERVAL = 0.5", "MAX_POLL_INTERVAL = 3.0"),
@@ -93,10 +93,10 @@ MUTATIONS = [
     (D, I, "        while identifier in (0, mailbox.last_id) or identifier in self._used_ids:", "        while identifier == 0:"),
     (D, I, "in (0, mailbox.last_id) or identifier", "in (0,) or identifier"),
     (D, I, "or identifier in self._used_ids:", ":"),
-    (D, I, "        self._write(hook.OFF_ISSUE_FRAME, fresh.frame)\n        self._write(hook.OFF_REQUEST_CHECK, identifier ^ hook.MAILBOX_MAGIC)\n"
-           "        self._write(hook.OFF_REQUEST_ID, identifier)",
-     "        self._write(hook.OFF_REQUEST_ID, identifier)\n        self._write(hook.OFF_REQUEST_CHECK, identifier ^ hook.MAILBOX_MAGIC)\n"
-     "        self._write(hook.OFF_ISSUE_FRAME, fresh.frame)"),
+    (D, I, ("        self._write(hook.OFF_ISSUE_FRAME, fresh.frame)\n        self._write(hook.OFF_REQUEST_CHECK, identifier ^ hook.MAILBOX_MAGIC)\n"
+           "        self._write(hook.OFF_REQUEST_ID, identifier)"),
+     ("        self._write(hook.OFF_REQUEST_ID, identifier)\n        self._write(hook.OFF_REQUEST_CHECK, identifier ^ hook.MAILBOX_MAGIC)\n"
+     "        self._write(hook.OFF_ISSUE_FRAME, fresh.frame)")),
     (D, I, "        self._write(hook.OFF_REQUEST_ID, 0)\n        self._write(hook.OFF_REQUEST_CHECK, 0)\n",
      "        self._write(hook.OFF_REQUEST_CHECK, 0)\n        self._write(hook.OFF_REQUEST_ID, 0)\n"),
     (D, I, "            request.line_set = not self._clear_line(request.seed)\n            request.frame = sample.frame\n",
@@ -122,8 +122,8 @@ MUTATIONS = [
     (D, I, "or not isinstance(source, str):", "or False:"),
     (D, I, "        except OverflowError:", "        except KeyError:"),
     (D, I, "        if len(self._times) >= self.limit:", "        if False:"),
-    (D, L, "        if self.dead is not None:\n            return GATE_REASONS[GATE_ALIVE]\n        if self.request is not None:\n"
-           "            return \"another DeathLink is still being applied\"\n", ""),
+    (D, L, ("        if self.dead is not None:\n            return GATE_REASONS[GATE_ALIVE]\n        if self.request is not None:\n"
+           "            return \"another DeathLink is still being applied\"\n"), ""),
     (D, I, "        event, self._event = self._event, None\n\n        # The sample", "        event = self._event\n\n        # The sample"),
     # rollback
     (D, R, "        elif self._unexpected(mailbox):", "        elif False:"),
@@ -147,8 +147,8 @@ MUTATIONS = [
     (D, N, "        self._forget()\n        self.problem = Problem.WAITING\n\n    def poll_dropped", "    def poll_dropped"),
     (D, N, "        if identity != self._identity or not enabled:", "        if not enabled:"),
     (D, O, "        if identity != self._identity or not enabled:", "        if identity != self._identity:"),
-    (C, N, "            await self.poll_death_link()  # also in menus and while loading, and before any item is given (E31)\n"
-           "            state = read_game_state(self.memory)\n",
+    (C, N, ("            await self.poll_death_link()  # also in menus and while loading, and before any item is given (E31)\n"
+           "            state = read_game_state(self.memory)\n"),
      "            state = read_game_state(self.memory)\n            await self.poll_death_link()\n"),
     # items (E31)
     (C, T, "        if self.deathlink.dying:\n            self.giver.reset()", "        if False:\n            self.giver.reset()"),

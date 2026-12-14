@@ -268,7 +268,7 @@ class LocalDeath(DeathLinkCase):
 
     async def test_every_phase_of_the_shortest_window(self) -> None:
         await self.start()
-        for phase in range(0, 30):
+        for phase in range(30):
             self.game.death_frames = MORPH_BALL
             await self.poll(frames=30 + phase)
             before = len(self.deaths)

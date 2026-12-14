@@ -15,7 +15,8 @@ import struct
 import time
 from collections import OrderedDict, deque
 from dataclasses import dataclass
-from typing import Any, Callable, Collection
+from typing import Any
+from collections.abc import Callable, Collection
 
 from ..patcher import deathlink_hook as hook
 from ..patcher import seed_id as seed_id_module

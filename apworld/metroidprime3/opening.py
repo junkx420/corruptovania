@@ -37,13 +37,13 @@ class _Node(NamedTuple):
     pool: tuple[Item, ...]  # the player's progression items not yet in the chain
 
 
-def _open(world: "MP3World", node: _Node) -> list[Location]:
+def _open(world: MP3World, node: _Node) -> list[Location]:
     return [loc for loc in world.multiworld.get_locations(world.player)
             if loc.address is not None and loc.progress_type != LocationProgressType.EXCLUDED
             and loc.item is None and loc not in node.used and loc.can_reach(node.state)]
 
 
-def _with(world: "MP3World", state: CollectionState, items: tuple[Item, ...]) -> CollectionState:
+def _with(world: MP3World, state: CollectionState, items: tuple[Item, ...]) -> CollectionState:
     state = state.copy()
     for item in items:
         state.collect(item, prevent_sweep=True)
@@ -59,7 +59,7 @@ def _distinct(pool: tuple[Item, ...]) -> list[Item]:
     return [seen[name] for name in sorted(seen)]
 
 
-def _steps(world: "MP3World", node: _Node, open_now: list[Location]) -> list[tuple[tuple[Item, ...], int]]:
+def _steps(world: MP3World, node: _Node, open_now: list[Location]) -> list[tuple[tuple[Item, ...], int]]:
     """Possible next steps (items, checks open afterwards): single items that open at least the check they use,
     otherwise pairs that open something new and leave at least one check open."""
     def after(items: tuple[Item, ...]) -> int:
@@ -73,7 +73,7 @@ def _steps(world: "MP3World", node: _Node, open_now: list[Location]) -> list[tup
             if (n := after((a, b))) >= 1 and n + 2 > len(open_now)]
 
 
-def _search(world: "MP3World", node: _Node, target: int, max_items: int, budget: list[int]
+def _search(world: MP3World, node: _Node, target: int, max_items: int, budget: list[int]
             ) -> list[tuple[Item, Location]] | None:
     open_now = _open(world, node)
     if len(open_now) >= target:
@@ -108,7 +108,7 @@ def _search(world: "MP3World", node: _Node, target: int, max_items: int, budget:
     return None
 
 
-def place_opening(world: "MP3World", target: int | None = None, max_items: int | None = None) -> list[Location]:
+def place_opening(world: MP3World, target: int | None = None, max_items: int | None = None) -> list[Location]:
     """Place the opening chain of ``world`` (see module doc); returns the filled locations in placement order.
 
     Defaults: ``OPENING_TARGET`` open checks, at most ``OPENING_MAX_ITEMS`` items. If the search finds no chain within

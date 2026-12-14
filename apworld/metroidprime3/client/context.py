@@ -46,7 +46,7 @@ ITEM_ID_TO_NAME: dict[int, str] = {item_id: name for name, item_id in item_name_
 
 
 class MP3CommandProcessor(ClientCommandProcessor):
-    ctx: "MP3Context"
+    ctx: MP3Context
 
     def _cmd_dolphin(self) -> None:
         """Shows the state of the Dolphin connection."""
@@ -386,8 +386,8 @@ class MP3Context(CommonContext):
         if not giver.last_targets:
             return ["No comparison yet (not ingame, seed not checked or no server connection)."]
         blocked = giver.blocked()
-        lines = [f"Item comparison: {len(self.items_received)} items received, {giver.writes_total} writes, "
-                 f"{giver.failures_total} failures"]
+        lines = [(f"Item comparison: {len(self.items_received)} items received, {giver.writes_total} writes, "
+                 f"{giver.failures_total} failures")]
         for slot, target in sorted(giver.last_targets.items()):
             current = giver.last_inventory.get(slot, (0, 0))
             note = "ok" if desired_value(target, current) == current else "missing"
@@ -662,7 +662,7 @@ class MP3Context(CommonContext):
                     delay = RECONNECT_DELAY
                 try:
                     await asyncio.wait_for(self.exit_event.wait(), delay)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     pass
         finally:
             self.deathlink.close("the client was closed")  # also if the task is cancelled

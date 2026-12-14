@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
-from typing import Callable, Iterable, MutableMapping
+from collections.abc import Callable, Iterable, MutableMapping
 
 DME_NAME_VARIABLE = "DME_DOLPHIN_PROCESS_NAME"
 DME_DEFAULT_NAMES = ("Dolphin.exe", "DolphinQt2.exe", "DolphinWx.exe")  # DME's own list, exact case

@@ -5,7 +5,8 @@ location (T66)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any
+from collections.abc import Mapping
 
 from Options import Choice, DeathLink, OptionDict, OptionError, OptionSet, PerGameCommonOptions, Toggle
 from schema import And, Optional, Or, Schema
