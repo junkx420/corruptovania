@@ -76,7 +76,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "8.0.x"
       - name: Run patcher tests
@@ -112,7 +112,10 @@ jobs:
       - name: Install Randovania, ruff and pyright
         run: |
           ln -s ../../corruptovania/apworld/metroidprime3 archipelago/worlds/metroidprime3
-          python -m pip install -c corruptovania/requirements.txt -e ./corruptovania
+          # The full pinned requirements (incl. pytest, Pillow, dolphin-memory-engine) so pyright resolves
+          # the same imports as a developer venv.
+          python -m pip install -r corruptovania/requirements.txt
+          python -m pip install --no-deps -e ./corruptovania
           python -m pip install ruff==0.17.7 pyright==1.1.414
       - name: Ruff (config apworld/ruff.toml)
         working-directory: corruptovania
