@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import functools
 from collections import Counter
-from typing import TYPE_CHECKING, Mapping, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
+from collections.abc import Mapping
 
 from BaseClasses import ItemClassification, LocationProgressType, Region
 
@@ -68,7 +69,7 @@ def _sources_for_start(info: dict, start: Node) -> list[dict]:
     return result[:k] + [{"node": start, "requirement": {"and": []}, "note": STARTING_NODE_NOTE}] + result[k:]
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def event_sources(start: Node = START_NODE) -> tuple[EventSource, ...]:
     """Every event source of the data, with ``start`` as the starting node (T66)."""
     result = []
@@ -114,7 +115,7 @@ def reachable_graph(tricks: Mapping[str, int] | None = None, start: Node = START
     return _reachable_graph(_tricks_key(tricks), start)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _reachable_graph(tricks: tuple[tuple[str, int], ...], start: Node) -> Graph:
     compiler = RuleCompiler(player=0, tricks=dict(tricks))
     conn_rules = {key: compiler._or([compiler.compile(r) for r in reqs]) for key, reqs in CONNECTIONS.items()}
@@ -145,7 +146,7 @@ def all_nodes() -> list[Node]:
             for n in area["nodes"]]
 
 
-def create_regions(world: "MP3World", tricks: Mapping[str, int] | None = None, start: Node = START_NODE) -> None:
+def create_regions(world: MP3World, tricks: Mapping[str, int] | None = None, start: Node = START_NODE) -> None:
     """Regions, entrances, locations and event locations of one slot; ``tricks`` = its trick levels (E23),
     ``start`` = its starting node (T66, one of START_NODES)."""
     if start not in START_NODES.values():

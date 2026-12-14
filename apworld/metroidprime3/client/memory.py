@@ -18,7 +18,8 @@ import os
 import struct
 import weakref
 from dataclasses import dataclass
-from typing import Any, Callable, MutableMapping
+from typing import Any
+from collections.abc import Callable, MutableMapping
 
 from . import emulator_process
 
@@ -248,7 +249,7 @@ class MemoryAccess:
 
 # DME fixes the executable name per process at its first hook, not per ``DolphinMemory``: remember, per DME module, the
 # value of DME_DOLPHIN_PROCESS_NAME it read (``None`` = its default list).
-_DME_NAME_READ: "weakref.WeakKeyDictionary[Any, str | None]" = weakref.WeakKeyDictionary()
+_DME_NAME_READ: weakref.WeakKeyDictionary[Any, str | None] = weakref.WeakKeyDictionary()
 
 PRIMEHACK_WORKAROUND = (
     "If you use PrimeHack: rename PrimeHack.exe to Dolphin.exe in its folder (or set the environment variable "
@@ -334,8 +335,8 @@ class DolphinMemory(MemoryAccess):
     def _no_game_note(self) -> str:
         return " ".join(filter(None, (
             self._connected_note(),
-            "If the game is already running, start the client with the same rights as the emulator "
-            "(both normally, or both as administrator).")))
+            ("If the game is already running, start the client with the same rights as the emulator "
+            "(both normally, or both as administrator)."))))
 
     def _unhook(self) -> None:
         self._dme.un_hook()

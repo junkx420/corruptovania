@@ -81,7 +81,7 @@ class TestFormatting(unittest.TestCase):
         self.assertEqual(pickup_texts.format_text(PickupText("x" * 32, "y" * 16), "ENGL"), "x" * 32 + " for " + "y" * 16)
 
     def test_names_that_sanitize_to_nothing(self) -> None:
-        self.assertEqual(pickup_texts.format_text(PickupText("́", "​"), "ENGL"), "? for ?")
+        self.assertEqual(pickup_texts.format_text(PickupText("́", "\u200b"), "ENGL"), "? for ?")
 
     def test_randomizer_json_and_ids(self) -> None:
         texts = {12: PickupText("Map Bombs", "Finder"), 3: PickupText("Hookshot", "Link", "progression")}

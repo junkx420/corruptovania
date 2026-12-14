@@ -15,7 +15,8 @@ import time
 import unicodedata
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from ..patcher import message_hook as hook
 from ..patcher import seed_id as seed_id_module

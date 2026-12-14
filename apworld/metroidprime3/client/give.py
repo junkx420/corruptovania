@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 import struct
 import time
-from typing import Callable, Sequence
+from collections.abc import Callable, Sequence
 
 from .game import GameState, read_game_state, slot_address
 from .inventory import (ENERGY_TANK, SlotTarget, SlotWrite, compute_targets, plan_writes, read_inventory, slot_label,
